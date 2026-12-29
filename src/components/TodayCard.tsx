@@ -123,7 +123,7 @@ export function TodayCard({ day, currentUsername, ownStreak, ownHours, ownLeave,
           ) : (
             <div className="ml-auto flex gap-2">
               <button
-                onClick={() => save({ dsa: 'fire', leave: false })}
+                onClick={() => save({ dsa: 'fire' })}
                 disabled={busyKinds.has('mark')}
                 aria-label="Mark DSA goal done"
                 aria-pressed={me.dsa === 'fire'}
@@ -133,7 +133,7 @@ export function TodayCard({ day, currentUsername, ownStreak, ownHours, ownLeave,
                 🔥
               </button>
               <button
-                onClick={() => save({ dsa: 'clown', leave: false })}
+                onClick={() => save({ dsa: 'clown' })}
                 disabled={busyKinds.has('mark')}
                 aria-label="Mark DSA goal missed"
                 aria-pressed={me.dsa === 'clown'}

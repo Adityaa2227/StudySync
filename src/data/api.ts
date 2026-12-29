@@ -389,8 +389,8 @@ export async function deleteTask(id: string): Promise<void> {
   notify();
 }
 
-/** Reminds a friend about one of their pending tasks. Throws ApiError (429 carries a
- * message to show, rate-limited). */
-export async function remindTask(id: string): Promise<void> {
-  await api.post(`/tasks/${id}/remind`);
+/** Reminds a friend about one of their pending tasks. Resolves to {sent:false} if they
+ * haven't enabled notifications; throws ApiError (429 rate-limited, carries a message). */
+export async function remindTask(id: string): Promise<{ sent: boolean }> {
+  return api.post<{ sent: boolean }>(`/tasks/${id}/remind`);
 }

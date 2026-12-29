@@ -68,14 +68,24 @@ export function isInLateNightWindow(instant: Date = new Date()): boolean {
  * Unlike getEffectiveDate(), this is NOT shifted by the 5am study-day boundary —
  * a task due at 2am is overdue at 2:01am, not at 5am.
  */
-/** The backend reads a task deadline time before 5am as happening after midnight on the
- * night of the chosen date, not literally on that calendar date — the same cutoff as the
- * study-day boundary everywhere else. 10 March with 2:00 means 2 AM on 11 March. */
-export function resolveTaskDeadlineDate(dueDate: string, dueTime: string | null): string {
-  if (!dueTime || dueTime >= '05:00') return dueDate;
-  const d = parseISODate(dueDate);
-  d.setDate(d.getDate() + 1);
-  return toISODate(d);
+/**
+ * The real deadline moment a task's (dueDate, dueTime) resolves to on the backend: a date
+ * with no time is due by the end of that study day (5am the next morning); a time before
+ * 5am rolls to the morning after, same cutoff as the study-day boundary everywhere else.
+ * 2026-03-10 with no time is due 5 AM on the 11th; with "02:00" it's due 2 AM on the 11th.
+ */
+export function resolveTaskDeadline(dueDate: string, dueTime: string | null): { date: string; time: string } {
+  if (!dueTime) {
+    const d = parseISODate(dueDate);
+    d.setDate(d.getDate() + 1);
+    return { date: toISODate(d), time: '05:00' };
+  }
+  if (dueTime < '05:00') {
+    const d = parseISODate(dueDate);
+    d.setDate(d.getDate() + 1);
+    return { date: toISODate(d), time: dueTime };
+  }
+  return { date: dueDate, time: dueTime };
 }
 
 export function getISTNow(instant: Date = new Date()): { date: string; time: string } {

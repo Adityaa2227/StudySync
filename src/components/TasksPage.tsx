@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { ApiError } from '../data/apiClient';
 import { createTask, deleteTask, remindTask, updateTask } from '../data/api';
-import { getISTNow, parseISODate, resolveTaskDeadlineDate } from '../data/dateUtils';
-import { PEOPLE } from '../data/people';
+import { getEffectiveISODate, getISTNow, parseISODate, resolveTaskDeadline } from '../data/dateUtils';
+import { PEOPLE, PEOPLE_BY_ID } from '../data/people';
 import type { PersonId, Task } from '../data/types';
 import { Avatar } from './ui/Avatar';
 import { Card } from './ui/Card';
@@ -13,23 +13,35 @@ interface TasksPageProps {
   onChange: () => void;
 }
 
-const MAX_TITLE = 200;
+const MAX_TITLE = 120;
 
+/** Real due moment, for sorting and the overdue check — always the backend's rule
+ * (date-only deadlines end at 5am the next morning; see resolveTaskDeadline). */
 function sortKey(task: Task): string {
   if (!task.dueDate) return '9999-99-99T99:99';
-  return `${resolveTaskDeadlineDate(task.dueDate, task.dueTime)}T${task.dueTime ?? '23:59'}`;
+  const real = resolveTaskDeadline(task.dueDate, task.dueTime);
+  return `${real.date}T${real.time}`;
 }
 
 function formatTime(time: string): string {
   return new Date(`2000-01-01T${time}:00`).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 }
 
-function formatDeadline(task: Task, now: { date: string; time: string }): { text: string; overdue: boolean } | null {
+function formatDeadline(
+  task: Task,
+  now: { date: string; time: string },
+  effectiveToday: string,
+): { text: string; overdue: boolean } | null {
   if (!task.dueDate) return null;
-  const realDate = resolveTaskDeadlineDate(task.dueDate, task.dueTime);
-  const rolled = realDate !== task.dueDate;
-  const overdue = `${realDate}T${task.dueTime ?? '23:59'}` < `${now.date}T${now.time}`;
-  const dateLabel = realDate === now.date ? 'today' : parseISODate(realDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const real = resolveTaskDeadline(task.dueDate, task.dueTime);
+  const overdue = `${real.date}T${real.time}` < `${now.date}T${now.time}`;
+  // When a time was picked, show the true resolved moment (and flag a night-before
+  // rollover). When time was left blank, show the date as picked — the 5am-next-morning
+  // technicality is an internal deadline detail, not something to surface for that case.
+  const displayDate = task.dueTime ? real.date : task.dueDate;
+  const rolled = task.dueTime ? real.date !== task.dueDate : false;
+  const dateLabel =
+    displayDate === effectiveToday ? 'today' : parseISODate(displayDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   const timeLabel = task.dueTime ? formatTime(task.dueTime) : null;
   const rolledNote = rolled ? ' (entered as the night before)' : '';
   const text = overdue
@@ -42,13 +54,14 @@ function formatDeadline(task: Task, now: { date: string; time: string }): { text
  * next calendar date on the backend, so this spells out what will actually be saved. */
 function earlyMorningHint(dueDate: string, dueTime: string): string | null {
   if (dueTime >= '05:00') return null;
-  const realDate = resolveTaskDeadlineDate(dueDate, dueTime);
-  const dateLabel = parseISODate(realDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const real = resolveTaskDeadline(dueDate, dueTime);
+  const dateLabel = parseISODate(real.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   return `Counts as ${formatTime(dueTime)} on ${dateLabel} (early morning, not the night of the date picked)`;
 }
 
 export function TasksPage({ tasks, currentUsername, onChange }: TasksPageProps) {
   const now = getISTNow();
+  const effectiveToday = getEffectiveISODate();
   const own = tasks.filter((t) => t.member === currentUsername);
   const ownPending = own.filter((t) => !t.done).sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
   const ownDone = own
@@ -66,7 +79,7 @@ export function TasksPage({ tasks, currentUsername, onChange }: TasksPageProps) 
         <div className="mt-4 flex flex-col gap-2">
           {ownPending.length === 0 && <p className="py-4 text-center text-sm text-navy/40">No pending tasks. Nice.</p>}
           {ownPending.map((task) => (
-            <OwnTaskRow key={task.id} task={task} deadline={formatDeadline(task, now)} onChange={onChange} />
+            <OwnTaskRow key={task.id} task={task} deadline={formatDeadline(task, now, effectiveToday)} onChange={onChange} />
           ))}
         </div>
 
@@ -100,7 +113,7 @@ export function TasksPage({ tasks, currentUsername, onChange }: TasksPageProps) 
             </div>
             <div className="mt-3 flex flex-col gap-2">
               {pending.map((task) => (
-                <FriendTaskRow key={task.id} task={task} deadline={formatDeadline(task, now)} />
+                <FriendTaskRow key={task.id} task={task} deadline={formatDeadline(task, now, effectiveToday)} />
               ))}
             </div>
           </Card>
@@ -401,8 +414,8 @@ function FriendTaskRow({ task, deadline }: { task: Task; deadline: { text: strin
     setSending(true);
     setMessage(null);
     try {
-      await remindTask(task.id);
-      setMessage('Reminder sent');
+      const res = await remindTask(task.id);
+      setMessage(res.sent ? 'Reminder sent' : `${PEOPLE_BY_ID[task.member].name} hasn't turned on notifications yet.`);
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) {
         setHidden(true);

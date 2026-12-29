@@ -122,7 +122,7 @@ export function DayEditModal({ day, currentUsername, ownLeave, onClose, onChange
                   {isMe && !day.isFuture && !entry.leave ? (
                     <div className="ml-auto flex gap-1.5">
                       <button
-                        onClick={() => save({ dsa: 'fire', leave: false })}
+                        onClick={() => save({ dsa: 'fire' })}
                         disabled={busyKinds.has('mark')}
                         aria-label="Mark DSA goal done"
                         aria-pressed={entry.dsa === 'fire'}
@@ -135,7 +135,7 @@ export function DayEditModal({ day, currentUsername, ownLeave, onClose, onChange
                         🔥
                       </button>
                       <button
-                        onClick={() => save({ dsa: 'clown', leave: false })}
+                        onClick={() => save({ dsa: 'clown' })}
                         disabled={busyKinds.has('mark')}
                         aria-label="Mark DSA goal missed"
                         aria-pressed={entry.dsa === 'clown'}

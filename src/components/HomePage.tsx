@@ -1,4 +1,4 @@
-import { getISTNow, parseISODate, resolveTaskDeadlineDate } from '../data/dateUtils';
+import { getEffectiveISODate, parseISODate, resolveTaskDeadline } from '../data/dateUtils';
 import type { DayEntry, GroupMonthStats, PersonId, Task } from '../data/types';
 import { DailyPlanner } from './DailyPlanner';
 import { TodayCard } from './TodayCard';
@@ -19,9 +19,11 @@ interface HomePageProps {
   onOpenTasks: () => void;
 }
 
+/** Real due moment, for sorting — see resolveTaskDeadline. */
 function sortKey(task: Task): string {
   if (!task.dueDate) return '9999-99-99T99:99';
-  return `${resolveTaskDeadlineDate(task.dueDate, task.dueTime)}T${task.dueTime ?? '23:59'}`;
+  const real = resolveTaskDeadline(task.dueDate, task.dueTime);
+  return `${real.date}T${real.time}`;
 }
 
 export function HomePage({
@@ -44,7 +46,7 @@ export function HomePage({
     ? tasks.filter((t) => t.member === currentUsername && !t.done).sort((a, b) => sortKey(a).localeCompare(sortKey(b)))
     : [];
   const nearest = ownPending.find((t) => t.dueDate);
-  const now = getISTNow();
+  const effectiveToday = getEffectiveISODate();
 
   return (
     <div className="flex flex-col gap-5">
@@ -70,8 +72,12 @@ export function HomePage({
             <span className="text-navy/50">
               · nearest:{' '}
               {(() => {
-                const realDate = resolveTaskDeadlineDate(nearest.dueDate, nearest.dueTime);
-                return realDate === now.date ? 'today' : parseISODate(realDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+                // Same display rule as the Tasks page: show the picked date when no
+                // time was set, the resolved date when one was (see resolveTaskDeadline).
+                const displayDate = nearest.dueTime ? resolveTaskDeadline(nearest.dueDate, nearest.dueTime).date : nearest.dueDate;
+                return displayDate === effectiveToday
+                  ? 'today'
+                  : parseISODate(displayDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
               })()}
             </span>
           )}
