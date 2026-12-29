@@ -64,7 +64,7 @@ export function DailyPlanner({ year, month, monthLabel, days, onPrevMonth, onNex
       <div className="mt-5 flex flex-wrap items-center gap-5 border-t border-navy/10 pt-4 text-sm text-navy/60">
         <span className="flex items-center gap-1.5">🔥 = Goal Done</span>
         <span className="flex items-center gap-1.5">🤡 = Goal Missed</span>
-        <span className="text-navy/40">Tap a day to mark it</span>
+        <span className="text-navy/40">Tap a day to mark it or plan topics</span>
       </div>
     </Card>
   );
@@ -76,59 +76,47 @@ function DayCell({ day, onClick }: { day: DayEntry | null; onClick: (day: DayEnt
   }
 
   const dateNum = Number(day.date.slice(-2));
-  const clickable = !day.isFuture;
 
   return (
     <div
-      onClick={clickable ? () => onClick(day) : undefined}
-      role={clickable ? 'button' : undefined}
-      tabIndex={clickable ? 0 : undefined}
-      onKeyDown={
-        clickable
-          ? (e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                onClick(day);
-              }
-            }
-          : undefined
-      }
-      className={`flex min-h-[92px] flex-col gap-0.5 rounded-xl border p-1.5 ${
+      onClick={() => onClick(day)}
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onClick(day);
+        }
+      }}
+      className={`flex min-h-[92px] cursor-pointer flex-col gap-0.5 rounded-xl border p-1.5 transition-colors hover:border-navy/20 hover:bg-white/70 ${
         day.isToday
           ? 'border-priyanka/40 bg-priyanka/10 ring-1 ring-priyanka/30'
           : 'border-navy/5 bg-white/40'
-      } ${clickable ? 'cursor-pointer transition-colors hover:border-navy/20 hover:bg-white/70' : ''}`}
+      }`}
     >
       <span className={`text-[11px] font-semibold ${day.isToday ? 'text-priyanka' : 'text-navy/50'}`}>
         {dateNum}
       </span>
 
-      {day.isFuture ? (
-        <span className="mt-1 text-[11px] text-navy/30">—</span>
-      ) : (
-        <div className="flex flex-col gap-0.5">
-          {PEOPLE.map((person) => {
-            const entry = day.people[person.id];
-            const topicsText = entry.topics.join(', ');
-            return (
-              <div key={person.id} className="flex items-center gap-1 overflow-hidden">
-                <Avatar person={person} size={12} />
-                <span className="text-[11px] leading-none">
-                  {entry.dsa === 'fire' ? '🔥' : '🤡'}
+      <div className="flex flex-col gap-0.5">
+        {PEOPLE.map((person) => {
+          const entry = day.people[person.id];
+          const topicsText = entry.topics.join(', ');
+          const marker = entry.dsa === 'fire' ? '🔥' : entry.dsa === 'clown' ? '🤡' : day.isFuture ? null : '⚪';
+          return (
+            <div key={person.id} className="flex items-center gap-1 overflow-hidden">
+              <Avatar person={person} size={12} />
+              {marker && <span className="text-[11px] leading-none">{marker}</span>}
+              {topicsText && (
+                <span className="truncate text-[9px] leading-none text-navy/50" title={topicsText}>
+                  {topicsText}
                 </span>
-                {topicsText && (
-                  <span
-                    className="truncate text-[9px] leading-none text-navy/50"
-                    title={topicsText}
-                  >
-                    {topicsText}
-                  </span>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
+              )}
+              {!marker && !topicsText && <span className="text-[9px] leading-none text-navy/20">–</span>}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

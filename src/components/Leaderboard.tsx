@@ -22,7 +22,7 @@ export function Leaderboard({ rows }: LeaderboardProps) {
               <div className="flex items-center justify-between gap-2">
                 <span className="truncate text-sm font-semibold text-navy">{row.person.name}</span>
                 <span className="shrink-0 text-xs font-medium text-navy/50">
-                  {row.consistency}% · {row.points} pts
+                  {row.consistency}% · {row.fireDays}🔥 · {row.totalHours}h
                 </span>
               </div>
               <div className="mt-1.5 h-1.5 w-full rounded-full bg-navy/10">

@@ -1,19 +1,15 @@
 /**
- * Sample-data "API". Every function here is the seam a real backend will
- * replace later (e.g. swap the body for a fetch call) — components should
- * only ever import from this file, never from generator.ts directly.
- *
- * Until a backend exists, edits made through setDayEntry are kept in the
- * browser (localStorage) layered on top of the generated sample data, using
- * the same shape the backend will eventually store: one entry per member
- * per date, with `dsa` ("fire" | "clown" | null), `topics` (string[]) and
- * an optional derived `hours`.
+ * Data layer backed by the real StudySync backend. Components should only
+ * ever import from this file, never call `api`/`apiClient` directly — that
+ * keeps this the single seam for how data is fetched.
  */
+import { api } from './apiClient';
 import { PEOPLE } from './people';
-import { getPersonEntryForDate, startOfDay, toISODate } from './generator';
+import { monthParam, parseISODate, startOfDay, toISODate } from './dateUtils';
 import type {
   DayEntry,
   DayPersonEntry,
+  DsaMark,
   GroupMonthStats,
   LeaderboardRow,
   PersonId,
@@ -31,135 +27,140 @@ export function getMonthLabel(year: number, month: number): string {
   return `${MONTH_LABELS[month]} ${year}`;
 }
 
-function hoursForEntry(entry: DayPersonEntry): number {
-  if (entry.dsa === null) return 0;
-  const base = entry.dsa === 'fire' ? 1.5 : 0.5;
-  return base + entry.topics.length * 0.5;
-}
+// --- Backend response shapes -------------------------------------------------
 
-function pointsForEntry(entry: DayPersonEntry): number {
-  if (entry.dsa === null) return 0;
-  const base = entry.dsa === 'fire' ? 10 : 3;
-  return base + entry.topics.length * 2;
-}
-
-// --- Local overrides (stand-in for a backend) -----------------------------
-
-interface StoredEntry {
-  dsa: DayPersonEntry['dsa'];
+interface BackendEntry {
+  member: PersonId;
+  date: string;
+  dsa: DsaMark;
   topics: string[];
-  hours: number;
+  hours: number | null;
+  updatedAt: string;
 }
 
-const OVERRIDES_KEY = 'studysync:overrides:v1';
+interface MonthResponse {
+  month: string;
+  today: string;
+  members: { username: PersonId; name: string }[];
+  days: { date: string; entries: Record<PersonId, BackendEntry | null> }[];
+}
+
+interface SummaryMember {
+  username: PersonId;
+  name: string;
+  currentStreak: number;
+  longestStreak: number;
+  fireDays: number;
+  clownDays: number;
+  daysCounted: number;
+  consistency: number;
+  totalHours: number;
+}
+
+interface SummaryResponse {
+  month: string;
+  today: {
+    date: string;
+    done: number;
+    marked: number;
+    total: number;
+    members: { username: PersonId; name: string; dsa: DsaMark }[];
+  };
+  members: SummaryMember[];
+  leaderboard: { rank: number; username: PersonId; name: string; fireDays: number; consistency: number; totalHours: number }[];
+  hoursTrend: { date: string; aditya: number | null; priyanka: number | null; anushka: number | null }[];
+  topics: { topic: string; total: number; byMember: Record<PersonId, number> }[];
+}
+
+interface EntriesResponse {
+  from: string;
+  to: string;
+  entries: BackendEntry[];
+}
+
+// --- Fetch caching (per displayed month; cleared whenever an entry is saved) -
+
+const monthCache = new Map<string, Promise<MonthResponse>>();
+const summaryCache = new Map<string, Promise<SummaryResponse>>();
 const listeners = new Set<() => void>();
 
-function loadOverrides(): Record<string, StoredEntry> {
-  if (typeof window === 'undefined') return {};
-  try {
-    const raw = window.localStorage.getItem(OVERRIDES_KEY);
-    return raw ? (JSON.parse(raw) as Record<string, StoredEntry>) : {};
-  } catch {
-    return {};
-  }
+function invalidateCaches() {
+  monthCache.clear();
+  summaryCache.clear();
 }
 
-function persistOverrides() {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(OVERRIDES_KEY, JSON.stringify(overrides));
-  } catch {
-    // ignore storage failures (private mode, quota, ...)
-  }
-}
-
-const overrides: Record<string, StoredEntry> = loadOverrides();
-
-function overrideKey(iso: string, personId: PersonId): string {
-  return `${iso}:${personId}`;
-}
-
-/** Subscribe to local data changes made through setDayEntry. Returns an unsubscribe fn. */
 export function subscribe(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
 
-/** Record a member's mark and/or topics for one date. Patch fields are merged onto the existing entry. */
-export function setDayEntry(date: string, personId: PersonId, patch: { dsa?: DayPersonEntry['dsa']; topics?: string[] }): void {
-  const key = overrideKey(date, personId);
-  const [y, m, d] = date.split('-').map(Number);
-  const current = getEntry(new Date(y, (m ?? 1) - 1, d ?? 1), personId);
-
-  const next: DayPersonEntry = {
-    dsa: patch.dsa !== undefined ? patch.dsa : current.dsa,
-    topics: patch.topics !== undefined ? patch.topics : current.topics,
-  };
-
-  overrides[key] = { dsa: next.dsa, topics: next.topics, hours: hoursForEntry(next) };
-  persistOverrides();
+function notify() {
   listeners.forEach((l) => l());
 }
 
-function getEntry(date: Date, personId: PersonId): DayPersonEntry {
-  const iso = toISODate(startOfDay(date));
-  const stored = overrides[overrideKey(iso, personId)];
-  if (stored) return { dsa: stored.dsa, topics: stored.topics };
-  return getPersonEntryForDate(date, personId);
+function fetchMonth(year: number, month: number): Promise<MonthResponse> {
+  const key = monthParam(year, month);
+  let p = monthCache.get(key);
+  if (!p) {
+    p = api.get<MonthResponse>(`/month?month=${key}`);
+    monthCache.set(key, p);
+    p.catch(() => monthCache.delete(key));
+  }
+  return p;
 }
 
-// --- Read API ---------------------------------------------------------------
+function fetchSummary(year: number, month: number): Promise<SummaryResponse> {
+  const key = monthParam(year, month);
+  let p = summaryCache.get(key);
+  if (!p) {
+    p = api.get<SummaryResponse>(`/summary?month=${key}`);
+    summaryCache.set(key, p);
+    p.catch(() => summaryCache.delete(key));
+  }
+  return p;
+}
 
-export function getMonthCalendar(year: number, month: number): DayEntry[] {
-  const today = startOfDay(new Date());
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const days: DayEntry[] = [];
+function toPersonEntry(entry: BackendEntry | null): DayPersonEntry {
+  if (!entry) return { dsa: null, topics: [], hours: null };
+  return { dsa: entry.dsa, topics: entry.topics, hours: entry.hours };
+}
 
-  for (let d = 1; d <= daysInMonth; d++) {
-    const date = new Date(year, month, d);
-    const iso = toISODate(date);
-    const isFuture = date.getTime() > today.getTime();
-    const isToday = iso === toISODate(today);
+// --- Read API -----------------------------------------------------------------
 
+export async function getMonthCalendar(year: number, month: number): Promise<DayEntry[]> {
+  const resp = await fetchMonth(year, month);
+  const today = resp.today;
+
+  return resp.days.map((day) => {
     const people = {} as DayEntry['people'];
     for (const p of PEOPLE) {
-      people[p.id] = isFuture ? { dsa: null, topics: [] } : getEntry(date, p.id);
+      people[p.id] = toPersonEntry(day.entries[p.id] ?? null);
     }
-
-    days.push({ date: iso, weekday: date.getDay(), isToday, isFuture, people });
-  }
-
-  return days;
+    return {
+      date: day.date,
+      weekday: parseISODate(day.date).getDay(),
+      isToday: day.date === today,
+      isFuture: day.date > today,
+      people,
+    };
+  });
 }
 
-export function getMonthStats(year: number, month: number): GroupMonthStats {
-  const days = getMonthCalendar(year, month);
-  const markedDays = days.filter((d) => !d.isFuture);
+export async function getMonthStats(year: number, month: number): Promise<GroupMonthStats> {
+  const [summary, squadStreak] = await Promise.all([fetchSummary(year, month), getSquadStreak()]);
 
   const perPerson = {} as GroupMonthStats['perPerson'];
   for (const person of PEOPLE) {
-    let fireCount = 0;
-    let clownCount = 0;
-    let points = 0;
-    let hours = 0;
-
-    for (const day of markedDays) {
-      const entry = day.people[person.id];
-      if (entry.dsa === 'fire') fireCount++;
-      if (entry.dsa === 'clown') clownCount++;
-      points += pointsForEntry(entry);
-      hours += hoursForEntry(entry);
-    }
-
+    const m = summary.members.find((x) => x.username === person.id);
     const stats: PersonMonthStats = {
       person,
-      fireCount,
-      clownCount,
-      markedDays: markedDays.length,
-      consistency: markedDays.length ? Math.round((fireCount / markedDays.length) * 100) : 0,
-      points,
-      hours: Math.round(hours * 10) / 10,
-      currentStreak: computeCurrentStreak(person.id),
+      fireCount: m?.fireDays ?? 0,
+      clownCount: m?.clownDays ?? 0,
+      markedDays: m?.daysCounted ?? 0,
+      consistency: m?.consistency ?? 0,
+      hours: m?.totalHours ?? 0,
+      currentStreak: m?.currentStreak ?? 0,
+      longestStreak: m?.longestStreak ?? 0,
     };
     perPerson[person.id] = stats;
   }
@@ -169,163 +170,153 @@ export function getMonthStats(year: number, month: number): GroupMonthStats {
   );
   const totalHours = Math.round(PEOPLE.reduce((sum, p) => sum + perPerson[p.id].hours, 0) * 10) / 10;
 
-  const today = startOfDay(new Date());
-  const todayDay = markedDays.find((d) => d.date === toISODate(today));
-  const dailyGoalCount = todayDay
-    ? PEOPLE.filter((p) => todayDay.people[p.id].dsa === 'fire').length
-    : 0;
-
   return {
     groupProgress,
-    squadStreak: computeSquadStreak(),
+    squadStreak,
     totalHours,
-    dailyGoalCount,
+    dailyGoalCount: summary.today.done,
     perPerson,
   };
 }
 
-function computeCurrentStreak(personId: PersonId): number {
+/** Walks back day by day from today through raw entries to find the squad's shared fire streak (all 3 members). */
+async function getSquadStreak(): Promise<number> {
+  const to = toISODate(new Date());
+  const fromDate = new Date();
+  fromDate.setDate(fromDate.getDate() - 120);
+  const from = toISODate(fromDate);
+
+  const resp = await api.get<EntriesResponse>(`/entries?from=${from}&to=${to}`);
+  const fireByDate = new Map<string, Set<PersonId>>();
+  for (const e of resp.entries) {
+    if (e.dsa !== 'fire') continue;
+    if (!fireByDate.has(e.date)) fireByDate.set(e.date, new Set());
+    fireByDate.get(e.date)!.add(e.member);
+  }
+
   let streak = 0;
   const cursor = startOfDay(new Date());
   while (true) {
-    const entry = getEntry(cursor, personId);
-    if (entry.dsa !== 'fire') break;
+    const iso = toISODate(cursor);
+    const set = fireByDate.get(iso);
+    if (!set || set.size < PEOPLE.length) break;
     streak++;
     cursor.setDate(cursor.getDate() - 1);
   }
   return streak;
 }
 
-function computeSquadStreak(): number {
-  let streak = 0;
-  const cursor = startOfDay(new Date());
-  while (true) {
-    const allFire = PEOPLE.every((p) => getEntry(cursor, p.id).dsa === 'fire');
-    if (!allFire) break;
-    streak++;
-    cursor.setDate(cursor.getDate() - 1);
-  }
-  return streak;
-}
+export async function getLeaderboard(year: number, month: number): Promise<LeaderboardRow[]> {
+  const summary = await fetchSummary(year, month);
+  const maxHours = Math.max(...summary.leaderboard.map((r) => r.totalHours), 1);
 
-export function getLeaderboard(year: number, month: number): LeaderboardRow[] {
-  const stats = getMonthStats(year, month);
-  const rows = PEOPLE.map((p) => stats.perPerson[p.id]);
-  rows.sort((a, b) => b.points - a.points);
-  const maxPoints = Math.max(...rows.map((r) => r.points), 1);
-
-  return rows.map((r, i) => ({
-    rank: i + 1,
-    person: r.person,
-    consistency: r.consistency,
-    points: r.points,
-    barPct: Math.round((r.points / maxPoints) * 100),
-    emoji: r.consistency >= 70 ? '🔥' : '🤡',
+  return summary.leaderboard.map((row) => ({
+    rank: row.rank,
+    person: PEOPLE.find((p) => p.id === row.username)!,
+    consistency: row.consistency,
+    fireDays: row.fireDays,
+    totalHours: row.totalHours,
+    barPct: Math.round((row.totalHours / maxHours) * 100),
+    emoji: row.consistency >= 70 ? '🔥' : '🤡',
   }));
 }
 
-export function getTodayGoalStatus(): { count: number; total: number; perPerson: Record<PersonId, boolean> } {
-  const today = startOfDay(new Date());
+export async function getTodayGoalStatus(
+  year: number,
+  month: number,
+): Promise<{ count: number; total: number; perPerson: Record<PersonId, boolean> }> {
+  const summary = await fetchSummary(year, month);
   const perPerson = {} as Record<PersonId, boolean>;
-  let count = 0;
   for (const p of PEOPLE) {
-    const fire = getEntry(today, p.id).dsa === 'fire';
-    perPerson[p.id] = fire;
-    if (fire) count++;
+    const m = summary.today.members.find((x) => x.username === p.id);
+    perPerson[p.id] = m?.dsa === 'fire';
   }
-  return { count, total: PEOPLE.length, perPerson };
+  return { count: summary.today.done, total: summary.today.total, perPerson };
 }
 
-function weekBounds(date: Date): { start: Date; end: Date } {
-  const start = startOfDay(date);
-  start.setDate(start.getDate() - start.getDay());
-  const end = new Date(start);
-  end.setDate(end.getDate() + 6);
-  return { start, end };
-}
+export async function getStudyHoursTrend(range: 'week' | 'month' | 'all'): Promise<TrendPoint[]> {
+  const today = new Date();
 
-export function getStudyHoursTrend(range: 'week' | 'month' | 'all'): TrendPoint[] {
-  const today = startOfDay(new Date());
-
-  if (range === 'week') {
-    const { start } = weekBounds(today);
-    const points: TrendPoint[] = [];
-    for (let i = 0; i < 7; i++) {
-      const date = new Date(start);
-      date.setDate(date.getDate() + i);
-      points.push({
-        label: WEEKDAY_LABELS[date.getDay()],
-        aditya: hoursForEntry(getEntry(date, 'aditya')),
-        priyanka: hoursForEntry(getEntry(date, 'priyanka')),
-        anushka: hoursForEntry(getEntry(date, 'anushka')),
+  if (range === 'all') {
+    const months: TrendPoint[] = [];
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(today.getFullYear(), today.getMonth() - i, 1);
+      const summary = await fetchSummary(d.getFullYear(), d.getMonth());
+      months.push({
+        label: MONTH_LABELS[d.getMonth()],
+        aditya: summary.members.find((m) => m.username === 'aditya')?.totalHours ?? 0,
+        priyanka: summary.members.find((m) => m.username === 'priyanka')?.totalHours ?? 0,
+        anushka: summary.members.find((m) => m.username === 'anushka')?.totalHours ?? 0,
       });
     }
-    return points;
+    return months;
   }
 
-  if (range === 'month') {
-    const year = today.getFullYear();
-    const month = today.getMonth();
-    const days = getMonthCalendar(year, month);
-    const weeks: TrendPoint[] = [];
-    let current: TrendPoint = { label: 'Wk 1', aditya: 0, priyanka: 0, anushka: 0 };
-    let weekNum = 1;
+  const current = await fetchSummary(today.getFullYear(), today.getMonth());
+  let trend = current.hoursTrend;
 
-    days.forEach((day, idx) => {
-      if (!day.isFuture) {
-        current.aditya += hoursForEntry(day.people.aditya);
-        current.priyanka += hoursForEntry(day.people.priyanka);
-        current.anushka += hoursForEntry(day.people.anushka);
-      }
-      const isLastOfWeek = day.weekday === 6 || idx === days.length - 1;
-      if (isLastOfWeek) {
-        current.aditya = Math.round(current.aditya * 10) / 10;
-        current.priyanka = Math.round(current.priyanka * 10) / 10;
-        current.anushka = Math.round(current.anushka * 10) / 10;
-        weeks.push(current);
-        weekNum++;
-        current = { label: `Wk ${weekNum}`, aditya: 0, priyanka: 0, anushka: 0 };
-      }
-    });
-
-    return weeks;
+  if (range === 'week' && trend.length < 7) {
+    const prevDate = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+    const prev = await fetchSummary(prevDate.getFullYear(), prevDate.getMonth());
+    trend = [...prev.hoursTrend, ...trend];
   }
 
-  const months: TrendPoint[] = [];
-  for (let i = 5; i >= 0; i--) {
-    const d = new Date(today.getFullYear(), today.getMonth() - i, 1);
-    const stats = getMonthStats(d.getFullYear(), d.getMonth());
-    months.push({
-      label: MONTH_LABELS[d.getMonth()],
-      aditya: stats.perPerson.aditya.hours,
-      priyanka: stats.perPerson.priyanka.hours,
-      anushka: stats.perPerson.anushka.hours,
-    });
+  if (range === 'week') {
+    return trend.slice(-7).map((pt) => ({
+      label: WEEKDAY_LABELS[parseISODate(pt.date).getDay()],
+      aditya: pt.aditya ?? 0,
+      priyanka: pt.priyanka ?? 0,
+      anushka: pt.anushka ?? 0,
+    }));
   }
-  return months;
+
+  const weeks: TrendPoint[] = [];
+  let weekNum = 1;
+  let acc = { aditya: 0, priyanka: 0, anushka: 0 };
+
+  trend.forEach((pt, idx) => {
+    acc.aditya += pt.aditya ?? 0;
+    acc.priyanka += pt.priyanka ?? 0;
+    acc.anushka += pt.anushka ?? 0;
+    const isLastOfWeek = parseISODate(pt.date).getDay() === 6 || idx === trend.length - 1;
+    if (isLastOfWeek) {
+      weeks.push({
+        label: `Wk ${weekNum}`,
+        aditya: Math.round(acc.aditya * 10) / 10,
+        priyanka: Math.round(acc.priyanka * 10) / 10,
+        anushka: Math.round(acc.anushka * 10) / 10,
+      });
+      weekNum++;
+      acc = { aditya: 0, priyanka: 0, anushka: 0 };
+    }
+  });
+
+  return weeks;
 }
 
-export function getSubjectProgress(year: number, month: number): SubjectSlice[] {
-  const days = getMonthCalendar(year, month).filter((d) => !d.isFuture);
-  const counts: Record<string, number> = { DSA: 0 };
+export async function getSubjectProgress(year: number, month: number): Promise<SubjectSlice[]> {
+  const summary = await fetchSummary(year, month);
+  const dsaTotal = summary.members.reduce((sum, m) => sum + m.daysCounted, 0);
 
-  for (const day of days) {
-    for (const p of PEOPLE) {
-      const entry = day.people[p.id];
-      if (entry.dsa !== null) counts.DSA++;
-      for (const topic of entry.topics) {
-        counts[topic] = (counts[topic] ?? 0) + 1;
-      }
-    }
-  }
-
-  const entries = Object.entries(counts)
-    .map(([name, value]) => ({ name, value }))
-    .sort((a, b) => b.value - a.value);
+  const entries = [
+    { name: 'DSA', value: dsaTotal },
+    ...summary.topics.map((t) => ({ name: t.topic, value: t.total })),
+  ].sort((a, b) => b.value - a.value);
 
   const TOP = 3;
   if (entries.length <= TOP + 1) return entries;
   const top = entries.slice(0, TOP);
   const rest = entries.slice(TOP).reduce((sum, e) => sum + e.value, 0);
   return [...top, { name: 'Other', value: rest }];
+}
+
+// --- Write API -----------------------------------------------------------------
+
+export async function setMyDayEntry(
+  date: string,
+  patch: { dsa?: DsaMark; topics?: string[]; hours?: number | null },
+): Promise<void> {
+  await api.patch(`/entries/${date}`, patch);
+  invalidateCaches();
+  notify();
 }

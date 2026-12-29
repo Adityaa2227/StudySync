@@ -1,22 +1,24 @@
 import { useState } from 'react';
-import { setDayEntry } from '../data/api';
+import { ApiError } from '../data/apiClient';
+import { setMyDayEntry } from '../data/api';
 import { PEOPLE } from '../data/people';
-import type { DayEntry, DayPersonEntry, DsaMark, PersonId } from '../data/types';
+import type { DayEntry, DsaMark, PersonId } from '../data/types';
 import { Avatar } from './ui/Avatar';
 
 interface DayEditModalProps {
   day: DayEntry;
+  currentUsername: PersonId;
   onClose: () => void;
   onChange: () => void;
 }
 
-export function DayEditModal({ day, onClose, onChange }: DayEditModalProps) {
-  const [entries, setEntries] = useState<Record<PersonId, DayPersonEntry>>(() => ({
-    aditya: { ...day.people.aditya, topics: [...day.people.aditya.topics] },
-    priyanka: { ...day.people.priyanka, topics: [...day.people.priyanka.topics] },
-    anushka: { ...day.people.anushka, topics: [...day.people.anushka.topics] },
-  }));
-  const [drafts, setDrafts] = useState<Record<PersonId, string>>({ aditya: '', priyanka: '', anushka: '' });
+export function DayEditModal({ day, currentUsername, onClose, onChange }: DayEditModalProps) {
+  const myEntry = day.people[currentUsername];
+  const [dsa, setDsa] = useState<DsaMark>(myEntry.dsa);
+  const [topics, setTopics] = useState<string[]>([...myEntry.topics]);
+  const [draft, setDraft] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const dateLabel = new Date(`${day.date}T00:00:00`).toLocaleDateString(undefined, {
     weekday: 'long',
@@ -24,27 +26,38 @@ export function DayEditModal({ day, onClose, onChange }: DayEditModalProps) {
     day: 'numeric',
   });
 
-  function setMark(personId: PersonId, dsa: DsaMark) {
-    setDayEntry(day.date, personId, { dsa });
-    setEntries((prev) => ({ ...prev, [personId]: { ...prev[personId], dsa } }));
-    onChange();
+  async function save(patch: { dsa?: DsaMark; topics?: string[] }) {
+    setSaving(true);
+    setError(null);
+    try {
+      await setMyDayEntry(day.date, patch);
+      onChange();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not save. Please try again.');
+    } finally {
+      setSaving(false);
+    }
   }
 
-  function addTopic(personId: PersonId) {
-    const text = drafts[personId].trim();
+  function setMark(next: DsaMark) {
+    const prev = dsa;
+    setDsa(next);
+    save({ dsa: next }).catch(() => setDsa(prev));
+  }
+
+  function addTopic() {
+    const text = draft.trim();
     if (!text) return;
-    const topics = [...entries[personId].topics, text];
-    setDayEntry(day.date, personId, { topics });
-    setEntries((prev) => ({ ...prev, [personId]: { ...prev[personId], topics } }));
-    setDrafts((prev) => ({ ...prev, [personId]: '' }));
-    onChange();
+    const next = [...topics, text];
+    setTopics(next);
+    setDraft('');
+    save({ topics: next }).catch(() => setTopics(topics));
   }
 
-  function removeTopic(personId: PersonId, index: number) {
-    const topics = entries[personId].topics.filter((_, i) => i !== index);
-    setDayEntry(day.date, personId, { topics });
-    setEntries((prev) => ({ ...prev, [personId]: { ...prev[personId], topics } }));
-    onChange();
+  function removeTopic(index: number) {
+    const next = topics.filter((_, i) => i !== index);
+    setTopics(next);
+    save({ topics: next }).catch(() => setTopics(topics));
   }
 
   return (
@@ -62,40 +75,61 @@ export function DayEditModal({ day, onClose, onChange }: DayEditModalProps) {
           </button>
         </div>
 
+        {day.isFuture && (
+          <p className="mt-2 text-xs text-navy/40">
+            This day hasn't happened yet — you can plan topics, but the DSA mark unlocks once it arrives.
+          </p>
+        )}
+
+        {error && <p className="mt-3 text-sm font-medium text-priyanka">{error}</p>}
+
         <div className="mt-5 flex flex-col gap-4">
           {PEOPLE.map((person) => {
-            const entry = entries[person.id];
+            const isMe = person.id === currentUsername;
+            const entry = isMe ? { dsa, topics } : day.people[person.id];
+            const marker = entry.dsa === 'fire' ? '🔥' : entry.dsa === 'clown' ? '🤡' : null;
+
             return (
               <div key={person.id} className="rounded-2xl border border-navy/10 p-4">
                 <div className="flex items-center gap-2.5">
                   <Avatar person={person} size={30} />
-                  <span className="font-semibold text-navy">{person.name}</span>
-                  <div className="ml-auto flex gap-1.5">
-                    <button
-                      onClick={() => setMark(person.id, 'fire')}
-                      aria-label={`${person.name}: mark DSA goal done`}
-                      aria-pressed={entry.dsa === 'fire'}
-                      className="rounded-full px-2.5 py-1 text-lg transition"
-                      style={{
-                        backgroundColor: entry.dsa === 'fire' ? `${person.color}22` : 'transparent',
-                        opacity: entry.dsa === 'fire' ? 1 : 0.35,
-                      }}
-                    >
-                      🔥
-                    </button>
-                    <button
-                      onClick={() => setMark(person.id, 'clown')}
-                      aria-label={`${person.name}: mark DSA goal missed`}
-                      aria-pressed={entry.dsa === 'clown'}
-                      className="rounded-full px-2.5 py-1 text-lg transition"
-                      style={{
-                        backgroundColor: entry.dsa === 'clown' ? `${person.color}22` : 'transparent',
-                        opacity: entry.dsa === 'clown' ? 1 : 0.35,
-                      }}
-                    >
-                      🤡
-                    </button>
-                  </div>
+                  <span className="font-semibold text-navy">
+                    {person.name}
+                    {isMe && <span className="ml-1.5 text-xs font-normal text-navy/40">(you)</span>}
+                  </span>
+
+                  {isMe && !day.isFuture ? (
+                    <div className="ml-auto flex gap-1.5">
+                      <button
+                        onClick={() => setMark('fire')}
+                        disabled={saving}
+                        aria-label="Mark DSA goal done"
+                        aria-pressed={dsa === 'fire'}
+                        className="rounded-full px-2.5 py-1 text-lg transition disabled:opacity-50"
+                        style={{
+                          backgroundColor: dsa === 'fire' ? `${person.color}22` : 'transparent',
+                          opacity: dsa === 'fire' ? 1 : 0.35,
+                        }}
+                      >
+                        🔥
+                      </button>
+                      <button
+                        onClick={() => setMark('clown')}
+                        disabled={saving}
+                        aria-label="Mark DSA goal missed"
+                        aria-pressed={dsa === 'clown'}
+                        className="rounded-full px-2.5 py-1 text-lg transition disabled:opacity-50"
+                        style={{
+                          backgroundColor: dsa === 'clown' ? `${person.color}22` : 'transparent',
+                          opacity: dsa === 'clown' ? 1 : 0.35,
+                        }}
+                      >
+                        🤡
+                      </button>
+                    </div>
+                  ) : (
+                    marker && <span className="ml-auto text-lg">{marker}</span>
+                  )}
                 </div>
 
                 {entry.topics.length > 0 && (
@@ -106,35 +140,42 @@ export function DayEditModal({ day, onClose, onChange }: DayEditModalProps) {
                         className="flex items-center gap-1 rounded-full bg-navy/5 px-2.5 py-1 text-xs text-navy/70"
                       >
                         {topic}
-                        <button
-                          onClick={() => removeTopic(person.id, i)}
-                          aria-label={`Remove ${topic}`}
-                          className="text-navy/40 hover:text-navy"
-                        >
-                          ✕
-                        </button>
+                        {isMe && (
+                          <button
+                            onClick={() => removeTopic(i)}
+                            disabled={saving}
+                            aria-label={`Remove ${topic}`}
+                            className="text-navy/40 hover:text-navy disabled:opacity-50"
+                          >
+                            ✕
+                          </button>
+                        )}
                       </span>
                     ))}
                   </div>
                 )}
 
-                <div className="mt-2.5 flex gap-2">
-                  <input
-                    value={drafts[person.id]}
-                    onChange={(e) => setDrafts((prev) => ({ ...prev, [person.id]: e.target.value }))}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') addTopic(person.id);
-                    }}
-                    placeholder="Add a topic (SQL, system design...)"
-                    className="min-w-0 flex-1 rounded-xl border border-navy/15 bg-white px-3 py-1.5 text-sm text-navy outline-none focus:border-navy/40"
-                  />
-                  <button
-                    onClick={() => addTopic(person.id)}
-                    className="shrink-0 rounded-xl bg-navy px-3 py-1.5 text-sm font-semibold text-white"
-                  >
-                    Add
-                  </button>
-                </div>
+                {isMe && (
+                  <div className="mt-2.5 flex gap-2">
+                    <input
+                      value={draft}
+                      onChange={(e) => setDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') addTopic();
+                      }}
+                      disabled={saving}
+                      placeholder="Add a topic (SQL, system design...)"
+                      className="min-w-0 flex-1 rounded-xl border border-navy/15 bg-white px-3 py-1.5 text-sm text-navy outline-none focus:border-navy/40 disabled:opacity-50"
+                    />
+                    <button
+                      onClick={addTopic}
+                      disabled={saving}
+                      className="shrink-0 rounded-xl bg-navy px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
+                    >
+                      Add
+                    </button>
+                  </div>
+                )}
               </div>
             );
           })}

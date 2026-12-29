@@ -8,8 +8,11 @@ import {
   getTodayGoalStatus,
   subscribe,
 } from './data/api';
-import type { DayEntry } from './data/types';
+import { configureApiClient } from './data/apiClient';
+import { getAuth, logout } from './data/auth';
+import type { AuthUser, DayEntry, GroupMonthStats, LeaderboardRow, PersonId, SubjectSlice } from './data/types';
 import type { View } from './views';
+import { AuthScreen } from './components/AuthScreen';
 import { Sidebar } from './components/Sidebar';
 import { Header } from './components/Header';
 import { StatsRow } from './components/StatsRow';
@@ -22,8 +25,17 @@ import { DailyGoalProgress } from './components/DailyGoalProgress';
 import { DreamBigCard } from './components/DreamBigCard';
 import { DayEditModal } from './components/DayEditModal';
 
+interface TodayGoal {
+  count: number;
+  total: number;
+  perPerson: Record<PersonId, boolean>;
+}
+
 function App() {
   const today = new Date();
+  const [user, setUser] = useState<AuthUser | null>(() => getAuth());
+  const [waking, setWaking] = useState(false);
+
   const [year, setYear] = useState(today.getFullYear());
   const [month, setMonth] = useState(today.getMonth());
   const [menuOpen, setMenuOpen] = useState(false);
@@ -31,14 +43,53 @@ function App() {
   const [editingDay, setEditingDay] = useState<DayEntry | null>(null);
   const [version, setVersion] = useState(0);
 
+  const [days, setDays] = useState<DayEntry[]>([]);
+  const [stats, setStats] = useState<GroupMonthStats | null>(null);
+  const [leaderboard, setLeaderboard] = useState<LeaderboardRow[]>([]);
+  const [subjectSlices, setSubjectSlices] = useState<SubjectSlice[]>([]);
+  const [todayGoal, setTodayGoal] = useState<TodayGoal | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    configureApiClient({
+      onUnauthorized: () => setUser(null),
+      onWakingChange: setWaking,
+    });
+  }, []);
+
   useEffect(() => subscribe(() => setVersion((v) => v + 1)), []);
 
-  const monthLabel = getMonthLabel(year, month);
-  const days = useMemo(() => getMonthCalendar(year, month), [year, month, version]);
-  const stats = useMemo(() => getMonthStats(year, month), [year, month, version]);
-  const leaderboard = useMemo(() => getLeaderboard(year, month), [year, month, version]);
-  const subjectSlices = useMemo(() => getSubjectProgress(year, month), [year, month, version]);
-  const todayGoal = useMemo(() => getTodayGoalStatus(), [version]);
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    setLoadError(null);
+
+    Promise.all([
+      getMonthCalendar(year, month),
+      getMonthStats(year, month),
+      getLeaderboard(year, month),
+      getSubjectProgress(year, month),
+      getTodayGoalStatus(year, month),
+    ])
+      .then(([d, s, l, sl, tg]) => {
+        if (cancelled) return;
+        setDays(d);
+        setStats(s);
+        setLeaderboard(l);
+        setSubjectSlices(sl);
+        setTodayGoal(tg);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setLoadError(err instanceof Error ? err.message : 'Could not load your data.');
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user, year, month, version]);
+
+  const monthLabel = useMemo(() => getMonthLabel(year, month), [year, month]);
 
   function goToPrevMonth() {
     const d = new Date(year, month - 1, 1);
@@ -61,8 +112,36 @@ function App() {
     setEditingDay(day);
   }
 
+  function handleLogout() {
+    logout();
+    setUser(null);
+    setStats(null);
+    setDays([]);
+    setLeaderboard([]);
+    setSubjectSlices([]);
+    setTodayGoal(null);
+  }
+
+  const wakingBanner = waking && (
+    <div className="fixed inset-x-0 top-0 z-[60] bg-navy px-4 py-2 text-center text-xs font-medium text-white/90">
+      Waking up the server — this can take up to a minute on the first request.
+    </div>
+  );
+
+  if (!user) {
+    return (
+      <>
+        {wakingBanner}
+        <AuthScreen onAuthed={setUser} />
+      </>
+    );
+  }
+
+  const ready = stats && todayGoal;
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#ece7fb] via-[#e2ecfb] to-[#fbe6f4]">
+      {wakingBanner}
       <div className="flex min-h-screen">
         <aside className="hidden w-64 shrink-0 md:block">
           <div className="sticky top-0 h-screen">
@@ -83,96 +162,114 @@ function App() {
           <div className="mx-auto flex max-w-[1400px] flex-col gap-5">
             <Header
               monthLabel={monthLabel}
+              user={user}
               onPrevMonth={goToPrevMonth}
               onNextMonth={goToNextMonth}
               onOpenMenu={() => setMenuOpen(true)}
+              onLogout={handleLogout}
             />
 
-            {view === 'dashboard' && (
-              <>
-                <StatsRow stats={stats} todayGoal={todayGoal} />
+            {loadError && !ready && (
+              <div className="rounded-3xl border border-priyanka/30 bg-priyanka/10 p-6 text-center text-sm font-medium text-priyanka">
+                {loadError}
+              </div>
+            )}
 
-                <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-                  <div className="xl:col-span-2">
-                    <DailyPlanner
-                      year={year}
-                      month={month}
-                      monthLabel={monthLabel}
-                      days={days}
-                      onPrevMonth={goToPrevMonth}
-                      onNextMonth={goToNextMonth}
-                      onDayClick={handleDayClick}
-                    />
-                  </div>
-                  <div className="flex flex-col gap-5">
+            {!ready && !loadError && (
+              <div className="flex flex-1 items-center justify-center py-24 text-sm text-navy/40">
+                Loading your squad's progress...
+              </div>
+            )}
+
+            {ready && (
+              <>
+                {view === 'dashboard' && (
+                  <>
+                    <StatsRow stats={stats} todayGoal={todayGoal} />
+
+                    <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+                      <div className="xl:col-span-2">
+                        <DailyPlanner
+                          year={year}
+                          month={month}
+                          monthLabel={monthLabel}
+                          days={days}
+                          onPrevMonth={goToPrevMonth}
+                          onNextMonth={goToNextMonth}
+                          onDayClick={handleDayClick}
+                        />
+                      </div>
+                      <div className="flex flex-col gap-5">
+                        <Leaderboard rows={leaderboard} />
+                        <YourStreaks stats={stats} />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+                      <div className="lg:col-span-7">
+                        <StudyHoursTrend version={version} />
+                      </div>
+                      <div className="lg:col-span-5">
+                        <SubjectProgress slices={subjectSlices} />
+                      </div>
+                      <div className="lg:col-span-5">
+                        <DailyGoalProgress
+                          count={todayGoal.count}
+                          total={todayGoal.total}
+                          perPerson={todayGoal.perPerson}
+                        />
+                      </div>
+                      <div className="lg:col-span-7">
+                        <DreamBigCard />
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {view === 'planner' && (
+                  <DailyPlanner
+                    year={year}
+                    month={month}
+                    monthLabel={monthLabel}
+                    days={days}
+                    onPrevMonth={goToPrevMonth}
+                    onNextMonth={goToNextMonth}
+                    onDayClick={handleDayClick}
+                  />
+                )}
+
+                {view === 'leaderboard' && (
+                  <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
                     <Leaderboard rows={leaderboard} />
                     <YourStreaks stats={stats} />
                   </div>
-                </div>
+                )}
 
-                <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-                  <div className="lg:col-span-7">
-                    <StudyHoursTrend />
+                {view === 'analytics' && (
+                  <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+                    <div className="lg:col-span-7">
+                      <StudyHoursTrend version={version} />
+                    </div>
+                    <div className="lg:col-span-5">
+                      <SubjectProgress slices={subjectSlices} />
+                    </div>
                   </div>
-                  <div className="lg:col-span-5">
-                    <SubjectProgress slices={subjectSlices} />
+                )}
+
+                {view === 'goals' && (
+                  <div className="flex flex-col gap-5">
+                    <StatsRow stats={stats} todayGoal={todayGoal} />
+                    <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+                      <DailyGoalProgress
+                        count={todayGoal.count}
+                        total={todayGoal.total}
+                        perPerson={todayGoal.perPerson}
+                      />
+                      <DreamBigCard />
+                    </div>
                   </div>
-                  <div className="lg:col-span-5">
-                    <DailyGoalProgress
-                      count={todayGoal.count}
-                      total={todayGoal.total}
-                      perPerson={todayGoal.perPerson}
-                    />
-                  </div>
-                  <div className="lg:col-span-7">
-                    <DreamBigCard />
-                  </div>
-                </div>
+                )}
               </>
-            )}
-
-            {view === 'planner' && (
-              <DailyPlanner
-                year={year}
-                month={month}
-                monthLabel={monthLabel}
-                days={days}
-                onPrevMonth={goToPrevMonth}
-                onNextMonth={goToNextMonth}
-                onDayClick={handleDayClick}
-              />
-            )}
-
-            {view === 'leaderboard' && (
-              <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-                <Leaderboard rows={leaderboard} />
-                <YourStreaks stats={stats} />
-              </div>
-            )}
-
-            {view === 'analytics' && (
-              <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-                <div className="lg:col-span-7">
-                  <StudyHoursTrend />
-                </div>
-                <div className="lg:col-span-5">
-                  <SubjectProgress slices={subjectSlices} />
-                </div>
-              </div>
-            )}
-
-            {view === 'goals' && (
-              <div className="flex flex-col gap-5">
-                <StatsRow stats={stats} todayGoal={todayGoal} />
-                <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-                  <DailyGoalProgress
-                    count={todayGoal.count}
-                    total={todayGoal.total}
-                    perPerson={todayGoal.perPerson}
-                  />
-                  <DreamBigCard />
-                </div>
-              </div>
             )}
           </div>
         </main>
@@ -181,6 +278,7 @@ function App() {
       {editingDay && (
         <DayEditModal
           day={editingDay}
+          currentUsername={user.username}
           onClose={() => setEditingDay(null)}
           onChange={() => setVersion((v) => v + 1)}
         />

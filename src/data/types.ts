@@ -13,6 +13,7 @@ export type DsaMark = 'fire' | 'clown' | null;
 export interface DayPersonEntry {
   dsa: DsaMark;
   topics: string[];
+  hours: number | null;
 }
 
 export interface DayEntry {
@@ -29,9 +30,9 @@ export interface PersonMonthStats {
   clownCount: number;
   markedDays: number;
   consistency: number;
-  points: number;
   hours: number;
   currentStreak: number;
+  longestStreak: number;
 }
 
 export interface GroupMonthStats {
@@ -46,7 +47,8 @@ export interface LeaderboardRow {
   rank: number;
   person: Person;
   consistency: number;
-  points: number;
+  fireDays: number;
+  totalHours: number;
   barPct: number;
   emoji: string;
 }
@@ -61,4 +63,9 @@ export interface TrendPoint {
 export interface SubjectSlice {
   name: string;
   value: number;
+}
+
+export interface AuthUser {
+  username: PersonId;
+  name: string;
 }
