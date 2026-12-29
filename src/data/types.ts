@@ -1,0 +1,64 @@
+export type PersonId = 'aditya' | 'priyanka' | 'ansh';
+
+export interface Person {
+  id: PersonId;
+  name: string;
+  initial: string;
+  color: string;
+  soft: string;
+}
+
+export type DsaMark = 'fire' | 'clown' | null;
+
+export interface DayPersonEntry {
+  dsa: DsaMark;
+  topics: string[];
+}
+
+export interface DayEntry {
+  date: string;
+  weekday: number;
+  isToday: boolean;
+  isFuture: boolean;
+  people: Record<PersonId, DayPersonEntry>;
+}
+
+export interface PersonMonthStats {
+  person: Person;
+  fireCount: number;
+  clownCount: number;
+  markedDays: number;
+  consistency: number;
+  points: number;
+  hours: number;
+  currentStreak: number;
+}
+
+export interface GroupMonthStats {
+  groupProgress: number;
+  squadStreak: number;
+  totalHours: number;
+  dailyGoalCount: number;
+  perPerson: Record<PersonId, PersonMonthStats>;
+}
+
+export interface LeaderboardRow {
+  rank: number;
+  person: Person;
+  consistency: number;
+  points: number;
+  barPct: number;
+  emoji: string;
+}
+
+export interface TrendPoint {
+  label: string;
+  aditya: number;
+  priyanka: number;
+  ansh: number;
+}
+
+export interface SubjectSlice {
+  name: string;
+  value: number;
+}
