@@ -310,7 +310,7 @@ export async function getStudyHoursTrend(range: 'week' | 'month' | 'all'): Promi
 
 export async function getSubjectProgress(year: number, month: number): Promise<SubjectSlice[]> {
   const summary = await fetchSummary(year, month);
-  const dsaTotal = summary.members.reduce((sum, m) => sum + m.daysCounted, 0);
+  const dsaTotal = summary.members.reduce((sum, m) => sum + m.fireDays + m.clownDays, 0);
 
   const entries = [
     { name: 'DSA', value: dsaTotal },

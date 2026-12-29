@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ApiError } from '../data/apiClient';
 import { createTask, deleteTask, remindTask, updateTask } from '../data/api';
-import { getISTNow, parseISODate } from '../data/dateUtils';
+import { getISTNow, parseISODate, resolveTaskDeadlineDate } from '../data/dateUtils';
 import { PEOPLE } from '../data/people';
 import type { PersonId, Task } from '../data/types';
 import { Avatar } from './ui/Avatar';
@@ -17,21 +17,34 @@ const MAX_TITLE = 200;
 
 function sortKey(task: Task): string {
   if (!task.dueDate) return '9999-99-99T99:99';
-  return `${task.dueDate}T${task.dueTime ?? '23:59'}`;
+  return `${resolveTaskDeadlineDate(task.dueDate, task.dueTime)}T${task.dueTime ?? '23:59'}`;
+}
+
+function formatTime(time: string): string {
+  return new Date(`2000-01-01T${time}:00`).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 }
 
 function formatDeadline(task: Task, now: { date: string; time: string }): { text: string; overdue: boolean } | null {
   if (!task.dueDate) return null;
-  const overdue = `${task.dueDate}T${task.dueTime ?? '23:59'}` < `${now.date}T${now.time}`;
-  const dateLabel =
-    task.dueDate === now.date ? 'today' : parseISODate(task.dueDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-  const timeLabel = task.dueTime
-    ? new Date(`2000-01-01T${task.dueTime}:00`).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-    : null;
+  const realDate = resolveTaskDeadlineDate(task.dueDate, task.dueTime);
+  const rolled = realDate !== task.dueDate;
+  const overdue = `${realDate}T${task.dueTime ?? '23:59'}` < `${now.date}T${now.time}`;
+  const dateLabel = realDate === now.date ? 'today' : parseISODate(realDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const timeLabel = task.dueTime ? formatTime(task.dueTime) : null;
+  const rolledNote = rolled ? ' (entered as the night before)' : '';
   const text = overdue
-    ? `Overdue — was due ${dateLabel}${timeLabel ? ` ${timeLabel}` : ''}`
-    : `Due ${dateLabel}${timeLabel ? ` ${timeLabel}` : ''}`;
+    ? `Overdue — was due ${dateLabel}${timeLabel ? ` ${timeLabel}` : ''}${rolledNote}`
+    : `Due ${dateLabel}${timeLabel ? ` ${timeLabel}` : ''}${rolledNote}`;
   return { text, overdue };
+}
+
+/** Shown beside the time box while picking a deadline — a time before 5am rolls to the
+ * next calendar date on the backend, so this spells out what will actually be saved. */
+function earlyMorningHint(dueDate: string, dueTime: string): string | null {
+  if (dueTime >= '05:00') return null;
+  const realDate = resolveTaskDeadlineDate(dueDate, dueTime);
+  const dateLabel = parseISODate(realDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return `Counts as ${formatTime(dueTime)} on ${dateLabel} (early morning, not the night of the date picked)`;
 }
 
 export function TasksPage({ tasks, currentUsername, onChange }: TasksPageProps) {
@@ -183,6 +196,10 @@ function AddTaskForm({ onAdded }: { onAdded: () => void }) {
         </div>
       )}
 
+      {dueDate && dueTime && earlyMorningHint(dueDate, dueTime) && (
+        <p className="mt-1.5 text-xs text-navy/40">{earlyMorningHint(dueDate, dueTime)}</p>
+      )}
+
       {error && <p className="mt-1.5 text-xs text-priyanka">{error}</p>}
       <p className="mt-2 text-xs text-navy/40">Friends can see this task — and remind you about it.</p>
     </div>
@@ -278,6 +295,9 @@ function OwnTaskRow({
             className="rounded-xl border border-navy/15 bg-white px-3 py-2 text-sm text-navy outline-none focus:border-navy/40 disabled:opacity-50"
           />
         </div>
+        {dueDate && dueTime && earlyMorningHint(dueDate, dueTime) && (
+          <p className="mt-1.5 text-xs text-navy/40">{earlyMorningHint(dueDate, dueTime)}</p>
+        )}
         {error && <p className="mt-1.5 text-xs text-priyanka">{error}</p>}
         <div className="mt-2 flex gap-2">
           <button onClick={saveEdit} disabled={busy || !title.trim()} className="rounded-full bg-navy px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">

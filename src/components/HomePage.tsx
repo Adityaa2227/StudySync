@@ -1,4 +1,4 @@
-import { getISTNow, parseISODate } from '../data/dateUtils';
+import { getISTNow, parseISODate, resolveTaskDeadlineDate } from '../data/dateUtils';
 import type { DayEntry, GroupMonthStats, PersonId, Task } from '../data/types';
 import { DailyPlanner } from './DailyPlanner';
 import { TodayCard } from './TodayCard';
@@ -21,7 +21,7 @@ interface HomePageProps {
 
 function sortKey(task: Task): string {
   if (!task.dueDate) return '9999-99-99T99:99';
-  return `${task.dueDate}T${task.dueTime ?? '23:59'}`;
+  return `${resolveTaskDeadlineDate(task.dueDate, task.dueTime)}T${task.dueTime ?? '23:59'}`;
 }
 
 export function HomePage({
@@ -69,7 +69,10 @@ export function HomePage({
           {nearest?.dueDate && (
             <span className="text-navy/50">
               · nearest:{' '}
-              {nearest.dueDate === now.date ? 'today' : parseISODate(nearest.dueDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+              {(() => {
+                const realDate = resolveTaskDeadlineDate(nearest.dueDate, nearest.dueTime);
+                return realDate === now.date ? 'today' : parseISODate(realDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+              })()}
             </span>
           )}
           <span className="ml-auto text-navy/30">→</span>

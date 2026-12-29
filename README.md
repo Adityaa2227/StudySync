@@ -1,8 +1,8 @@
 # StudySync
 
-A study tracker dashboard for a squad of three friends — Aditya, Priyanka and Anushka. Everyone marks their own daily DSA practice (🔥 goal done / 🤡 goal missed) and can log extra topics studied (SQL, system design, AI/ML, ...) as plain text alongside it.
+A study tracker for a squad of three friends — Aditya, Priyanka and Anushka. Everyone marks their own daily DSA practice (🔥 goal done / 🤡 goal missed) and can log extra topics studied (SQL, system design, AI/ML, ...) as plain text alongside it. A shared Tasks list, a penalty jar, nudges and a Chutti (day off) allowance round it out.
 
-This is currently a **UI-only** build on sample data, meant to later be wired up to a shared backend.
+StudySync is wired up to a real backend and installable as a PWA (manifest, icons, offline-capable service worker, push notifications where supported).
 
 ## Stack
 
@@ -13,7 +13,9 @@ This is currently a **UI-only** build on sample data, meant to later be wired up
 
 ## Data layer
 
-All sample data lives behind a small API surface in `src/data/api.ts` (backed by a deterministic generator in `src/data/generator.ts`). Components only ever import from `api.ts`, so swapping in a real backend later means replacing the bodies of those functions, not touching any component.
+Everything lives behind a small API surface in `src/data/api.ts`, backed by the real StudySync backend (`https://aditya-universal-backend.onrender.com/api/v1/study-sync`, overridable via `VITE_API_URL`). Components only ever import from `api.ts` (or `push.ts`/`auth.ts`), never call the backend directly — that keeps this the single seam for how data is fetched and saved.
+
+Several pieces (push notifications, the penalty jar, Chutti days off, Tasks) are feature-detected: the UI hides that control or page entirely if the backend hasn't shipped the corresponding route yet, and starts showing it automatically once it has — no redeploy needed on this side.
 
 ## Getting started
 
@@ -22,7 +24,7 @@ npm install
 npm run dev
 ```
 
-Then open the printed local URL (defaults to `http://localhost:5173`) in a browser. The layout is responsive — the sidebar collapses into a hamburger-triggered drawer on phone widths, and the Daily Planner calendar scrolls horizontally on narrow screens to keep each day's cells legible.
+Then open the printed local URL (defaults to `http://localhost:5173`) in a browser. The layout is mobile-first: a bottom nav bar and a 7-column month grid on phones, a sidebar and the familiar calendar grid on desktop — with no horizontal scrolling at any width.
 
 ## Scripts
 
