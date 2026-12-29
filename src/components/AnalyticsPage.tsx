@@ -1,5 +1,6 @@
 import type { GroupMonthStats, PersonId, SubjectSlice } from '../data/types';
 import { Card } from './ui/Card';
+import { MonthSwitcher } from './ui/MonthSwitcher';
 import { StudyHoursTrend } from './StudyHoursTrend';
 import { SubjectProgress } from './SubjectProgress';
 
@@ -8,13 +9,19 @@ interface AnalyticsPageProps {
   stats: GroupMonthStats;
   currentUsername: PersonId;
   subjectSlices: SubjectSlice[];
+  monthLabel: string;
+  onPrevMonth: () => void;
+  onNextMonth: () => void;
 }
 
-export function AnalyticsPage({ version, stats, currentUsername, subjectSlices }: AnalyticsPageProps) {
+export function AnalyticsPage({ version, stats, currentUsername, subjectSlices, monthLabel, onPrevMonth, onNextMonth }: AnalyticsPageProps) {
   const mine = stats.perPerson[currentUsername];
 
   return (
     <div className="flex flex-col gap-5">
+      <div className="flex justify-end">
+        <MonthSwitcher monthLabel={monthLabel} onPrevMonth={onPrevMonth} onNextMonth={onNextMonth} />
+      </div>
       <Card className="p-5 sm:p-6">
         <p className="text-xs font-semibold uppercase tracking-wide text-navy/50">Your Hours</p>
         <p className="mt-1 font-heading text-3xl font-bold text-navy">

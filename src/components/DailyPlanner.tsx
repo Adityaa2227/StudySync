@@ -2,8 +2,10 @@ import { PEOPLE } from '../data/people';
 import type { DayEntry } from '../data/types';
 import { Avatar } from './ui/Avatar';
 import { Card } from './ui/Card';
+import { MonthSwitcher } from './ui/MonthSwitcher';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const WEEKDAY_INITIALS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 interface DailyPlannerProps {
   year: number;
@@ -24,30 +26,23 @@ export function DailyPlanner({ year, month, monthLabel, days, onPrevMonth, onNex
     <Card className="flex flex-col p-4 sm:p-6">
       <div className="flex items-center justify-between">
         <h2 className="font-heading text-lg font-bold text-navy">Daily Planner</h2>
-        <div className="flex items-center gap-1 rounded-full border border-navy/10 bg-white/70 px-2 py-1">
-          <button
-            onClick={onPrevMonth}
-            aria-label="Previous month"
-            className="flex h-8 w-8 items-center justify-center rounded-full text-navy/60 hover:bg-navy/10 sm:h-6 sm:w-6"
-          >
-            ‹
-          </button>
-          <span className="min-w-[76px] text-center text-sm font-semibold text-navy sm:min-w-[88px]">{monthLabel}</span>
-          <button
-            onClick={onNextMonth}
-            aria-label="Next month"
-            className="flex h-8 w-8 items-center justify-center rounded-full text-navy/60 hover:bg-navy/10 sm:h-6 sm:w-6"
-          >
-            ›
-          </button>
-        </div>
+        <MonthSwitcher monthLabel={monthLabel} onPrevMonth={onPrevMonth} onNextMonth={onNextMonth} />
       </div>
 
-      {/* Phone: a tappable vertical list, no horizontal scroll needed. */}
-      <div className="mt-4 flex flex-col gap-1.5 sm:hidden">
-        {days.map((day) => (
-          <DayRow key={day.date} day={day} onClick={onDayClick} />
-        ))}
+      {/* Phone: a compact 7-column month grid — fits 360px with no horizontal scroll. */}
+      <div className="mt-4 sm:hidden">
+        <div className="grid grid-cols-7 gap-1">
+          {WEEKDAY_INITIALS.map((w, i) => (
+            <div key={i} className="text-center text-[10px] font-semibold uppercase tracking-wide text-navy/40">
+              {w}
+            </div>
+          ))}
+        </div>
+        <div className="mt-1 grid grid-cols-7 gap-1">
+          {cells.map((day, idx) => (
+            <DayGridCell key={idx} day={day} onClick={onDayClick} />
+          ))}
+        </div>
       </div>
 
       {/* Tablet/desktop: the familiar month grid. */}
@@ -78,43 +73,33 @@ export function DailyPlanner({ year, month, monthLabel, days, onPrevMonth, onNex
   );
 }
 
-function DayRow({ day, onClick }: { day: DayEntry; onClick: (day: DayEntry) => void }) {
+/** Compact phone cell: date + 3 small per-person marks, no topics (those live in the day window). */
+function DayGridCell({ day, onClick }: { day: DayEntry | null; onClick: (day: DayEntry) => void }) {
+  if (!day) return <div className="aspect-square rounded-lg" />;
+
   const dateNum = Number(day.date.slice(-2));
-  const weekdayLabel = WEEKDAYS[day.weekday];
 
   return (
     <button
       onClick={() => onClick(day)}
-      className={`flex min-h-[44px] w-full items-center gap-3 rounded-xl border px-3 py-2 text-left transition-colors active:bg-white/80 ${
+      className={`flex aspect-square min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-lg border transition-colors active:bg-white/80 ${
         day.isToday ? 'border-priyanka/40 bg-priyanka/10 ring-1 ring-priyanka/30' : 'border-navy/5 bg-white/40'
       }`}
     >
-      <div className="flex w-11 shrink-0 flex-col items-center">
-        <span className={`text-[10px] font-semibold uppercase ${day.isToday ? 'text-priyanka' : 'text-navy/40'}`}>
-          {weekdayLabel}
-        </span>
-        <span className={`text-base font-bold ${day.isToday ? 'text-priyanka' : 'text-navy'}`}>{dateNum}</span>
-      </div>
-      <div className="flex flex-1 items-center justify-between gap-1">
+      <span className={`text-[11px] font-semibold ${day.isToday ? 'text-priyanka' : 'text-navy/60'}`}>{dateNum}</span>
+      <span className="flex items-center gap-0.5 leading-none">
         {PEOPLE.map((person) => {
           const entry = day.people[person.id];
-          const marker = entry.leave
-            ? '🏖️'
-            : entry.dsa === 'fire'
-              ? '🔥'
-              : entry.dsa === 'clown'
-                ? '🤡'
-                : day.isFuture
-                  ? null
-                  : '⚪';
-          return (
-            <span key={person.id} className="flex flex-1 flex-col items-center gap-0.5">
-              <Avatar person={person} size={16} />
-              <span className="text-sm leading-none">{marker ?? '–'}</span>
+          const marker = entry.leave ? '🏖️' : entry.dsa === 'fire' ? '🔥' : entry.dsa === 'clown' ? '🤡' : null;
+          return marker ? (
+            <span key={person.id} className="text-[9px]">
+              {marker}
             </span>
+          ) : (
+            <span key={person.id} className="h-1 w-1 rounded-full" style={{ backgroundColor: `${person.color}80` }} />
           );
         })}
-      </div>
+      </span>
     </button>
   );
 }

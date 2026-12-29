@@ -197,7 +197,14 @@ function App() {
                 )}
 
                 {view === 'leaderboard' && (
-                  <LeaderboardPage rows={leaderboard} stats={stats} penalty={penalty} />
+                  <LeaderboardPage
+                    rows={leaderboard}
+                    stats={stats}
+                    penalty={penalty}
+                    monthLabel={monthLabel}
+                    onPrevMonth={goToPrevMonth}
+                    onNextMonth={goToNextMonth}
+                  />
                 )}
 
                 {view === 'analytics' && (
@@ -206,6 +213,9 @@ function App() {
                     stats={stats}
                     currentUsername={user.username}
                     subjectSlices={subjectSlices}
+                    monthLabel={monthLabel}
+                    onPrevMonth={goToPrevMonth}
+                    onNextMonth={goToNextMonth}
                   />
                 )}
               </>
