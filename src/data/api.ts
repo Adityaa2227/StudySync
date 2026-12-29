@@ -12,6 +12,7 @@ import type {
   DsaMark,
   GroupMonthStats,
   LeaderboardRow,
+  LeaveStatus,
   PenaltyInfo,
   PersonId,
   PersonMonthStats,
@@ -36,6 +37,7 @@ interface BackendEntry {
   dsa: DsaMark;
   topics: string[];
   hours: number | null;
+  leave?: boolean;
   updatedAt: string;
 }
 
@@ -56,6 +58,7 @@ interface SummaryMember {
   daysCounted: number;
   consistency: number;
   totalHours: number;
+  leave?: LeaveStatus;
 }
 
 interface SummaryResponse {
@@ -128,8 +131,8 @@ function fetchSummary(year: number, month: number): Promise<SummaryResponse> {
 }
 
 function toPersonEntry(entry: BackendEntry | null): DayPersonEntry {
-  if (!entry) return { dsa: null, topics: [], hours: null };
-  return { dsa: entry.dsa, topics: entry.topics, hours: entry.hours };
+  if (!entry) return { dsa: null, topics: [], hours: null, leave: false };
+  return { dsa: entry.dsa, topics: entry.topics, hours: entry.hours, leave: entry.leave ?? false };
 }
 
 // --- Read API -----------------------------------------------------------------
@@ -163,7 +166,7 @@ export async function getEffectiveDayEntry(): Promise<DayEntry> {
   if (found) return found;
   // Extremely defensive fallback: build an empty entry if the API ever omits today's date.
   const people = {} as DayEntry['people'];
-  for (const p of PEOPLE) people[p.id] = { dsa: null, topics: [], hours: null };
+  for (const p of PEOPLE) people[p.id] = { dsa: null, topics: [], hours: null, leave: false };
   return { date: todayIso, weekday: parseISODate(todayIso).getDay(), isToday: true, isFuture: false, people };
 }
 
@@ -182,6 +185,7 @@ export async function getMonthStats(year: number, month: number): Promise<GroupM
       hours: m?.totalHours ?? 0,
       currentStreak: m?.currentStreak ?? 0,
       longestStreak: m?.longestStreak ?? 0,
+      leave: m?.leave ?? null,
     };
     perPerson[person.id] = stats;
   }
@@ -199,7 +203,9 @@ export async function getMonthStats(year: number, month: number): Promise<GroupM
   };
 }
 
-/** Walks back day by day from the effective "today" through raw entries to find the squad's shared fire streak (all 3 members). */
+/** Walks back day by day from the effective "today" through raw entries to find the squad's shared
+ * fire streak (all 3 members). A day a member took as a Chutti (leave) counts for them too, same as
+ * a fire mark — a day off never breaks the streak. */
 async function getSquadStreak(): Promise<number> {
   const cursor = getEffectiveDate();
   const to = toISODate(cursor);
@@ -210,7 +216,7 @@ async function getSquadStreak(): Promise<number> {
   const resp = await api.get<EntriesResponse>(`/entries?from=${from}&to=${to}`);
   const fireByDate = new Map<string, Set<PersonId>>();
   for (const e of resp.entries) {
-    if (e.dsa !== 'fire') continue;
+    if (e.dsa !== 'fire' && !e.leave) continue;
     if (!fireByDate.has(e.date)) fireByDate.set(e.date, new Set());
     fireByDate.get(e.date)!.add(e.member);
   }
@@ -239,24 +245,6 @@ export async function getLeaderboard(year: number, month: number): Promise<Leade
     barPct: Math.round((row.totalHours / maxHours) * 100),
     emoji: row.consistency >= 70 ? '🔥' : '🤡',
   }));
-}
-
-/** Who has marked DSA fire for the effective "today" — computed from the day's own entries,
- * not the backend's `today` field, since the backend doesn't yet know about the 5am day boundary. */
-export async function getTodayGoalStatus(): Promise<{
-  count: number;
-  total: number;
-  perPerson: Record<PersonId, boolean>;
-}> {
-  const today = await getEffectiveDayEntry();
-  const perPerson = {} as Record<PersonId, boolean>;
-  let count = 0;
-  for (const p of PEOPLE) {
-    const done = today.people[p.id].dsa === 'fire';
-    perPerson[p.id] = done;
-    if (done) count++;
-  }
-  return { count, total: PEOPLE.length, perPerson };
 }
 
 export async function getStudyHoursTrend(range: 'week' | 'month' | 'all'): Promise<TrendPoint[]> {
@@ -354,7 +342,7 @@ export async function getPenalty(year: number, month: number): Promise<PenaltyIn
 
 export async function setMyDayEntry(
   date: string,
-  patch: { dsa?: DsaMark; topics?: string[]; hours?: number | null },
+  patch: { dsa?: DsaMark; topics?: string[]; hours?: number | null; leave?: boolean },
 ): Promise<void> {
   await api.patch(`/entries/${date}`, patch);
   invalidateCaches();

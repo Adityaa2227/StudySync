@@ -98,7 +98,15 @@ function DayRow({ day, onClick }: { day: DayEntry; onClick: (day: DayEntry) => v
       <div className="flex flex-1 items-center justify-between gap-1">
         {PEOPLE.map((person) => {
           const entry = day.people[person.id];
-          const marker = entry.dsa === 'fire' ? '🔥' : entry.dsa === 'clown' ? '🤡' : day.isFuture ? null : '⚪';
+          const marker = entry.leave
+            ? '🏖️'
+            : entry.dsa === 'fire'
+              ? '🔥'
+              : entry.dsa === 'clown'
+                ? '🤡'
+                : day.isFuture
+                  ? null
+                  : '⚪';
           return (
             <span key={person.id} className="flex flex-1 flex-col items-center gap-0.5">
               <Avatar person={person} size={16} />
@@ -143,7 +151,15 @@ function DayCell({ day, onClick }: { day: DayEntry | null; onClick: (day: DayEnt
         {PEOPLE.map((person) => {
           const entry = day.people[person.id];
           const topicsText = entry.topics.join(', ');
-          const marker = entry.dsa === 'fire' ? '🔥' : entry.dsa === 'clown' ? '🤡' : day.isFuture ? null : '⚪';
+          const marker = entry.leave
+            ? '🏖️'
+            : entry.dsa === 'fire'
+              ? '🔥'
+              : entry.dsa === 'clown'
+                ? '🤡'
+                : day.isFuture
+                  ? null
+                  : '⚪';
           return (
             <div key={person.id} className="flex items-center gap-1 overflow-hidden">
               <Avatar person={person} size={12} />

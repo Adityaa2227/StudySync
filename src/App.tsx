@@ -203,6 +203,7 @@ function App() {
         <DayEditModal
           day={editingDay}
           currentUsername={user.username}
+          ownLeave={stats?.perPerson[user.username].leave ?? null}
           onClose={() => setEditingDay(null)}
           onChange={handleChange}
         />

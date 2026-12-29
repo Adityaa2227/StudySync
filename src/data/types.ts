@@ -14,6 +14,12 @@ export interface DayPersonEntry {
   dsa: DsaMark;
   topics: string[];
   hours: number | null;
+  leave: boolean;
+}
+
+export interface LeaveStatus {
+  used: number;
+  limit: number;
 }
 
 export interface DayEntry {
@@ -33,6 +39,8 @@ export interface PersonMonthStats {
   hours: number;
   currentStreak: number;
   longestStreak: number;
+  /** null until the backend sends per-member leave info — the Chutti control stays hidden until then. */
+  leave: LeaveStatus | null;
 }
 
 export interface GroupMonthStats {

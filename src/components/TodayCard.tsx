@@ -3,10 +3,11 @@ import { ApiError } from '../data/apiClient';
 import { setMyDayEntry } from '../data/api';
 import { isInLateNightWindow } from '../data/dateUtils';
 import { PEOPLE, PEOPLE_BY_ID } from '../data/people';
-import type { DayEntry, DsaMark, PersonId } from '../data/types';
+import type { DayEntry, DsaMark, LeaveStatus, PersonId } from '../data/types';
 import { NudgeButton } from './NudgeButton';
 import { Avatar } from './ui/Avatar';
 import { Card } from './ui/Card';
+import { ChuttiButton } from './ui/ChuttiButton';
 import { HourInput } from './ui/HourInput';
 
 interface TodayCardProps {
@@ -14,12 +15,13 @@ interface TodayCardProps {
   currentUsername: PersonId;
   ownStreak: number;
   ownHours: number;
+  ownLeave: LeaveStatus | null;
   onChange: () => void;
 }
 
-type Patch = { dsa?: DsaMark; topics?: string[]; hours?: number | null };
+type Patch = { dsa?: DsaMark; topics?: string[]; hours?: number | null; leave?: boolean };
 
-export function TodayCard({ day, currentUsername, ownStreak, ownHours, onChange }: TodayCardProps) {
+export function TodayCard({ day, currentUsername, ownStreak, ownHours, ownLeave, onChange }: TodayCardProps) {
   const me = day.people[currentUsername];
   const [editing, setEditing] = useState(me.dsa === null);
   const [draft, setDraft] = useState('');
@@ -90,7 +92,9 @@ export function TodayCard({ day, currentUsername, ownStreak, ownHours, onChange 
           <Avatar person={PEOPLE_BY_ID[currentUsername]} size={32} />
           <span className="font-semibold text-navy">You</span>
 
-          {!editing && me.dsa !== null ? (
+          {me.leave ? (
+            <span className="ml-auto text-xl">🏖️</span>
+          ) : !editing && me.dsa !== null ? (
             <>
               <span className="ml-auto text-xl">{me.dsa === 'fire' ? '🔥' : '🤡'}</span>
               <button
@@ -103,7 +107,7 @@ export function TodayCard({ day, currentUsername, ownStreak, ownHours, onChange 
           ) : (
             <div className="ml-auto flex gap-2">
               <button
-                onClick={() => save({ dsa: 'fire' })}
+                onClick={() => save({ dsa: 'fire', leave: false })}
                 disabled={saving}
                 aria-label="Mark DSA goal done"
                 aria-pressed={me.dsa === 'fire'}
@@ -113,7 +117,7 @@ export function TodayCard({ day, currentUsername, ownStreak, ownHours, onChange 
                 🔥
               </button>
               <button
-                onClick={() => save({ dsa: 'clown' })}
+                onClick={() => save({ dsa: 'clown', leave: false })}
                 disabled={saving}
                 aria-label="Mark DSA goal missed"
                 aria-pressed={me.dsa === 'clown'}
@@ -124,6 +128,17 @@ export function TodayCard({ day, currentUsername, ownStreak, ownHours, onChange 
               </button>
             </div>
           )}
+        </div>
+
+        <div className="mt-2.5">
+          <ChuttiButton
+            leave={me.leave}
+            leaveStatus={ownLeave}
+            disabled={saving}
+            dateLabel="today"
+            onSet={() => save({ leave: true })}
+            onCancel={() => save({ leave: false })}
+          />
         </div>
 
         {me.topics.length > 0 && (
@@ -165,16 +180,18 @@ export function TodayCard({ day, currentUsername, ownStreak, ownHours, onChange 
       <div className="mt-3 flex flex-col gap-2">
         {PEOPLE.filter((p) => p.id !== currentUsername).map((person) => {
           const entry = day.people[person.id];
-          const marker = entry.dsa === 'fire' ? '🔥' : entry.dsa === 'clown' ? '🤡' : '⚪';
+          const marker = entry.leave ? '🏖️' : entry.dsa === 'fire' ? '🔥' : entry.dsa === 'clown' ? '🤡' : '⚪';
           return (
             <div key={person.id} className="flex items-center gap-2.5 rounded-xl border border-navy/5 bg-white/40 px-3 py-2">
               <Avatar person={person} size={26} />
               <span className="shrink-0 text-sm font-medium text-navy">{person.name}</span>
               <span className="shrink-0 text-lg">{marker}</span>
               {entry.topics.length > 0 && <span className="truncate text-xs text-navy/50">{entry.topics.join(', ')}</span>}
-              <div className="ml-auto shrink-0">
-                <NudgeButton person={person} />
-              </div>
+              {!entry.leave && (
+                <div className="ml-auto shrink-0">
+                  <NudgeButton person={person} />
+                </div>
+              )}
             </div>
           );
         })}

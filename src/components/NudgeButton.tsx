@@ -27,6 +27,8 @@ export function NudgeButton({ person }: NudgeButtonProps) {
       }
       if (err instanceof ApiError && err.status === 429) {
         setMessage(err.message || `Nudged ${person.name} recently — try again later.`);
+      } else if (err instanceof ApiError && err.status === 409) {
+        setMessage(err.message || `${person.name} is on a day off.`);
       } else {
         setMessage('Could not send the nudge.');
       }

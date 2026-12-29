@@ -38,6 +38,7 @@ export function HomePage({
         currentUsername={currentUsername}
         ownStreak={mine.currentStreak}
         ownHours={mine.hours}
+        ownLeave={mine.leave}
         onChange={onChange}
       />
       <DailyPlanner

@@ -2,21 +2,24 @@ import { useState } from 'react';
 import { ApiError } from '../data/apiClient';
 import { setMyDayEntry } from '../data/api';
 import { PEOPLE } from '../data/people';
-import type { DayEntry, DsaMark, PersonId } from '../data/types';
+import type { DayEntry, DsaMark, LeaveStatus, PersonId } from '../data/types';
 import { Avatar } from './ui/Avatar';
+import { ChuttiButton } from './ui/ChuttiButton';
 import { HourInput } from './ui/HourInput';
 
 interface DayEditModalProps {
   day: DayEntry;
   currentUsername: PersonId;
+  ownLeave: LeaveStatus | null;
   onClose: () => void;
   onChange: () => void;
 }
 
-type Patch = { dsa?: DsaMark; topics?: string[]; hours?: number | null };
+type Patch = { dsa?: DsaMark; topics?: string[]; hours?: number | null; leave?: boolean };
 
-export function DayEditModal({ day, currentUsername, onClose, onChange }: DayEditModalProps) {
+export function DayEditModal({ day, currentUsername, ownLeave, onClose, onChange }: DayEditModalProps) {
   const myEntry = day.people[currentUsername];
+  const isPast = !day.isToday && !day.isFuture;
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -89,7 +92,7 @@ export function DayEditModal({ day, currentUsername, onClose, onChange }: DayEdi
           {PEOPLE.map((person) => {
             const isMe = person.id === currentUsername;
             const entry = day.people[person.id];
-            const marker = entry.dsa === 'fire' ? '🔥' : entry.dsa === 'clown' ? '🤡' : null;
+            const marker = entry.leave ? '🏖️' : entry.dsa === 'fire' ? '🔥' : entry.dsa === 'clown' ? '🤡' : null;
 
             return (
               <div key={person.id} className="rounded-2xl border border-navy/10 p-4">
@@ -100,10 +103,10 @@ export function DayEditModal({ day, currentUsername, onClose, onChange }: DayEdi
                     {isMe && <span className="ml-1.5 text-xs font-normal text-navy/40">(you)</span>}
                   </span>
 
-                  {isMe && !day.isFuture ? (
+                  {isMe && !day.isFuture && !entry.leave ? (
                     <div className="ml-auto flex gap-1.5">
                       <button
-                        onClick={() => save({ dsa: 'fire' })}
+                        onClick={() => save({ dsa: 'fire', leave: false })}
                         disabled={saving}
                         aria-label="Mark DSA goal done"
                         aria-pressed={entry.dsa === 'fire'}
@@ -116,7 +119,7 @@ export function DayEditModal({ day, currentUsername, onClose, onChange }: DayEdi
                         🔥
                       </button>
                       <button
-                        onClick={() => save({ dsa: 'clown' })}
+                        onClick={() => save({ dsa: 'clown', leave: false })}
                         disabled={saving}
                         aria-label="Mark DSA goal missed"
                         aria-pressed={entry.dsa === 'clown'}
@@ -133,6 +136,19 @@ export function DayEditModal({ day, currentUsername, onClose, onChange }: DayEdi
                     marker && <span className="ml-auto text-lg">{marker}</span>
                   )}
                 </div>
+
+                {isMe && !isPast && (
+                  <div className="mt-2.5">
+                    <ChuttiButton
+                      leave={entry.leave}
+                      leaveStatus={ownLeave}
+                      disabled={saving}
+                      dateLabel={day.isToday ? 'today' : dateLabel}
+                      onSet={() => save({ leave: true })}
+                      onCancel={() => save({ leave: false })}
+                    />
+                  </div>
+                )}
 
                 {entry.topics.length > 0 && (
                   <div className="mt-3 flex flex-wrap gap-1.5">
