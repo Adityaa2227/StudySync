@@ -57,6 +57,9 @@ export function setAuth(auth: StoredAuth) {
   } catch {
     // ignore storage failures
   }
+  // Best-effort: ask the browser not to evict this site's storage under pressure, so a
+  // login (meant to last until the person logs out) survives as long as possible.
+  navigator.storage?.persist?.().catch(() => {});
 }
 
 export function clearAuth() {
