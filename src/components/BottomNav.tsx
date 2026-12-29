@@ -1,17 +1,18 @@
-import { NAV_ITEMS, type View } from '../views';
+import { getNavItems, type View } from '../views';
 
 interface BottomNavProps {
   view: View;
   onNavigate: (view: View) => void;
+  tasksAvailable: boolean;
 }
 
-export function BottomNav({ view, onNavigate }: BottomNavProps) {
+export function BottomNav({ view, onNavigate, tasksAvailable }: BottomNavProps) {
   return (
     <nav
       className="fixed inset-x-0 bottom-0 z-40 flex border-t border-navy/10 bg-white/90 backdrop-blur-xl md:hidden"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
-      {NAV_ITEMS.map((item) => (
+      {getNavItems(tasksAvailable).map((item) => (
         <button
           key={item.view}
           onClick={() => onNavigate(item.view)}

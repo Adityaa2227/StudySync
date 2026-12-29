@@ -3,7 +3,7 @@
  * ever import from this file, never call `api`/`apiClient` directly — that
  * keeps this the single seam for how data is fetched.
  */
-import { api } from './apiClient';
+import { api, ApiError } from './apiClient';
 import { PEOPLE } from './people';
 import { getEffectiveDate, getEffectiveISODate, getEffectiveYearMonth, monthParam, parseISODate, toISODate } from './dateUtils';
 import type {
@@ -17,6 +17,7 @@ import type {
   PersonId,
   PersonMonthStats,
   SubjectSlice,
+  Task,
   TrendPoint,
 } from './types';
 
@@ -350,7 +351,46 @@ export async function setMyDayEntry(
 }
 
 /** Nudges a squad-mate to log today. Resolves to {sent:false} if they haven't enabled
- * notifications; throws ApiError (status 404 if the route isn't live yet, 429 if rate-limited). */
+ * notifications; throws ApiError (status 404 if the route isn't live yet, 429 if rate-limited,
+ * 409 if they're on a day off). */
 export async function nudge(username: PersonId): Promise<{ sent: boolean }> {
   return api.post<{ sent: boolean }>(`/nudge/${username}`);
+}
+
+// --- Tasks ----------------------------------------------------------------------
+
+/** Returns null if the backend's /tasks route isn't live yet (404) — the whole Tasks
+ * page stays hidden until then, same pattern as push/penalty/Chutti. */
+export async function getTasks(): Promise<Task[] | null> {
+  try {
+    const { tasks } = await api.get<{ tasks: Task[] }>('/tasks');
+    return tasks;
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return null;
+    throw err;
+  }
+}
+
+export async function createTask(input: { title: string; dueDate?: string | null; dueTime?: string | null }): Promise<void> {
+  await api.post('/tasks', input);
+  notify();
+}
+
+export async function updateTask(
+  id: string,
+  patch: { title?: string; dueDate?: string | null; dueTime?: string | null; done?: boolean },
+): Promise<void> {
+  await api.patch(`/tasks/${id}`, patch);
+  notify();
+}
+
+export async function deleteTask(id: string): Promise<void> {
+  await api.delete(`/tasks/${id}`);
+  notify();
+}
+
+/** Reminds a friend about one of their pending tasks. Throws ApiError (429 carries a
+ * message to show, rate-limited). */
+export async function remindTask(id: string): Promise<void> {
+  await api.post(`/tasks/${id}/remind`);
 }

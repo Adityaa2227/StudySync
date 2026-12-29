@@ -90,3 +90,14 @@ export interface PenaltyInfo {
   members: PenaltyMemberRow[];
   owesMost: PersonId[];
 }
+
+export interface Task {
+  id: string;
+  member: PersonId;
+  title: string;
+  dueDate: string | null;
+  dueTime: string | null;
+  done: boolean;
+  doneAt: string | null;
+  createdAt: string;
+}

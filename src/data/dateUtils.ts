@@ -62,3 +62,22 @@ export function getEffectiveYearMonth(instant: Date = new Date()): { year: numbe
 export function isInLateNightWindow(instant: Date = new Date()): boolean {
   return getKolkataParts(instant).hour < STUDY_DAY_BOUNDARY_HOUR;
 }
+
+/**
+ * The literal current India-time date and "HH:mm", for comparing task deadlines.
+ * Unlike getEffectiveDate(), this is NOT shifted by the 5am study-day boundary —
+ * a task due at 2am is overdue at 2:01am, not at 5am.
+ */
+export function getISTNow(instant: Date = new Date()): { date: string; time: string } {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: STUDY_DAY_TZ,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(instant);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '00';
+  return { date: `${get('year')}-${get('month')}-${get('day')}`, time: `${get('hour')}:${get('minute')}` };
+}

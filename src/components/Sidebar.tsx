@@ -1,5 +1,5 @@
 import { PEOPLE } from '../data/people';
-import { NAV_ITEMS, type View } from '../views';
+import { getNavItems, type View } from '../views';
 import { Avatar } from './ui/Avatar';
 import { AppIcon } from './icons/AppIcon';
 import { SleepingCat } from './icons/SleepingCat';
@@ -7,10 +7,11 @@ import { SleepingCat } from './icons/SleepingCat';
 interface SidebarProps {
   view: View;
   onNavigate: (view: View) => void;
+  tasksAvailable: boolean;
 }
 
 /** Desktop only — phones use BottomNav instead. */
-export function Sidebar({ view, onNavigate }: SidebarProps) {
+export function Sidebar({ view, onNavigate, tasksAvailable }: SidebarProps) {
   return (
     <div className="flex h-full w-full flex-col bg-navy px-5 py-6 text-white">
       <div className="flex items-center gap-2.5">
@@ -22,7 +23,7 @@ export function Sidebar({ view, onNavigate }: SidebarProps) {
       </div>
 
       <nav className="mt-8 flex flex-col gap-1">
-        {NAV_ITEMS.map((item) => (
+        {getNavItems(tasksAvailable).map((item) => (
           <button
             key={item.view}
             onClick={() => onNavigate(item.view)}

@@ -7,13 +7,14 @@ import {
   getMonthStats,
   getPenalty,
   getSubjectProgress,
+  getTasks,
   subscribe,
 } from './data/api';
 import { configureApiClient } from './data/apiClient';
 import { getAuth, logout } from './data/auth';
 import { getEffectiveYearMonth } from './data/dateUtils';
 import { unsubscribeThisDevice } from './data/push';
-import type { AuthUser, DayEntry, GroupMonthStats, LeaderboardRow, PenaltyInfo, SubjectSlice } from './data/types';
+import type { AuthUser, DayEntry, GroupMonthStats, LeaderboardRow, PenaltyInfo, SubjectSlice, Task } from './data/types';
 import type { View } from './views';
 import { AnalyticsPage } from './components/AnalyticsPage';
 import { AuthScreen } from './components/AuthScreen';
@@ -23,6 +24,7 @@ import { Header } from './components/Header';
 import { HomePage } from './components/HomePage';
 import { LeaderboardPage } from './components/LeaderboardPage';
 import { Sidebar } from './components/Sidebar';
+import { TasksPage } from './components/TasksPage';
 
 function App() {
   const [user, setUser] = useState<AuthUser | null>(() => getAuth());
@@ -41,6 +43,7 @@ function App() {
   const [subjectSlices, setSubjectSlices] = useState<SubjectSlice[]>([]);
   const [todayEntry, setTodayEntry] = useState<DayEntry | null>(null);
   const [penalty, setPenalty] = useState<PenaltyInfo | null>(null);
+  const [tasks, setTasks] = useState<Task[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -64,8 +67,9 @@ function App() {
       getSubjectProgress(year, month),
       getEffectiveDayEntry(),
       getPenalty(year, month),
+      getTasks(),
     ])
-      .then(([d, s, l, sl, te, p]) => {
+      .then(([d, s, l, sl, te, p, tk]) => {
         if (cancelled) return;
         setDays(d);
         setStats(s);
@@ -73,6 +77,7 @@ function App() {
         setSubjectSlices(sl);
         setTodayEntry(te);
         setPenalty(p);
+        setTasks(tk);
       })
       .catch((err) => {
         if (cancelled) return;
@@ -85,6 +90,11 @@ function App() {
   }, [user, year, month, version]);
 
   const monthLabel = useMemo(() => getMonthLabel(year, month), [year, month]);
+  const tasksAvailable = tasks !== null;
+
+  useEffect(() => {
+    if (stats && view === 'tasks' && !tasksAvailable) setView('home');
+  }, [stats, tasksAvailable, view]);
 
   function goToPrevMonth() {
     const d = new Date(year, month - 1, 1);
@@ -116,6 +126,7 @@ function App() {
     setSubjectSlices([]);
     setTodayEntry(null);
     setPenalty(null);
+    setTasks(null);
   }
 
   const wakingBanner = waking && (
@@ -141,7 +152,7 @@ function App() {
       <div className="flex min-h-screen">
         <aside className="hidden w-64 shrink-0 md:block">
           <div className="sticky top-0 h-screen">
-            <Sidebar view={view} onNavigate={setView} />
+            <Sidebar view={view} onNavigate={setView} tasksAvailable={tasksAvailable} />
           </div>
         </aside>
 
@@ -176,7 +187,13 @@ function App() {
                     onNextMonth={goToNextMonth}
                     onDayClick={handleDayClick}
                     onChange={handleChange}
+                    tasks={tasksAvailable ? tasks : null}
+                    onOpenTasks={() => setView('tasks')}
                   />
+                )}
+
+                {view === 'tasks' && tasksAvailable && (
+                  <TasksPage tasks={tasks!} currentUsername={user.username} onChange={handleChange} />
                 )}
 
                 {view === 'leaderboard' && (
@@ -197,7 +214,7 @@ function App() {
         </main>
       </div>
 
-      <BottomNav view={view} onNavigate={setView} />
+      <BottomNav view={view} onNavigate={setView} tasksAvailable={tasksAvailable} />
 
       {editingDay && (
         <DayEditModal

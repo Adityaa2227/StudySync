@@ -1,4 +1,5 @@
-import type { DayEntry, GroupMonthStats, PersonId } from '../data/types';
+import { getISTNow, parseISODate } from '../data/dateUtils';
+import type { DayEntry, GroupMonthStats, PersonId, Task } from '../data/types';
 import { DailyPlanner } from './DailyPlanner';
 import { TodayCard } from './TodayCard';
 
@@ -14,6 +15,13 @@ interface HomePageProps {
   onNextMonth: () => void;
   onDayClick: (day: DayEntry) => void;
   onChange: () => void;
+  tasks: Task[] | null;
+  onOpenTasks: () => void;
+}
+
+function sortKey(task: Task): string {
+  if (!task.dueDate) return '9999-99-99T99:99';
+  return `${task.dueDate}T${task.dueTime ?? '23:59'}`;
 }
 
 export function HomePage({
@@ -28,8 +36,15 @@ export function HomePage({
   onNextMonth,
   onDayClick,
   onChange,
+  tasks,
+  onOpenTasks,
 }: HomePageProps) {
   const mine = stats.perPerson[currentUsername];
+  const ownPending = tasks
+    ? tasks.filter((t) => t.member === currentUsername && !t.done).sort((a, b) => sortKey(a).localeCompare(sortKey(b)))
+    : [];
+  const nearest = ownPending.find((t) => t.dueDate);
+  const now = getISTNow();
 
   return (
     <div className="flex flex-col gap-5">
@@ -41,6 +56,26 @@ export function HomePage({
         ownLeave={mine.leave}
         onChange={onChange}
       />
+
+      {ownPending.length > 0 && (
+        <button
+          onClick={onOpenTasks}
+          className="flex items-center gap-2 rounded-2xl border border-white/60 bg-white/60 px-4 py-3 text-left text-sm shadow-[0_8px_30px_rgba(99,70,160,0.12)] backdrop-blur-xl transition hover:bg-white/80"
+        >
+          <span className="text-lg">✅</span>
+          <span className="font-medium text-navy">
+            {ownPending.length} task{ownPending.length === 1 ? '' : 's'} pending
+          </span>
+          {nearest?.dueDate && (
+            <span className="text-navy/50">
+              · nearest:{' '}
+              {nearest.dueDate === now.date ? 'today' : parseISODate(nearest.dueDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+            </span>
+          )}
+          <span className="ml-auto text-navy/30">→</span>
+        </button>
+      )}
+
       <DailyPlanner
         year={year}
         month={month}
