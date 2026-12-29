@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 interface HourInputProps {
   value: number | null;
@@ -9,11 +9,18 @@ interface HourInputProps {
 /** A direct decimal-hours box (2.5, 3, etc.) — no preset buttons. Commits on blur/Enter. */
 export function HourInput({ value, onCommit, disabled }: HourInputProps) {
   const [draft, setDraft] = useState(value === null ? '' : String(value));
+  const focused = useRef(false);
+
+  // Stay in step with the saved value while the box isn't being edited, so a change
+  // made elsewhere (e.g. the day-edit modal) doesn't get overwritten by a stale blur later.
+  useEffect(() => {
+    if (!focused.current) setDraft(value === null ? '' : String(value));
+  }, [value]);
 
   function commit() {
     const normalized = draft.trim().replace(',', '.');
     if (normalized === '') {
-      onCommit(null);
+      if (value !== null) onCommit(null);
       return;
     }
     const num = Number(normalized);
@@ -21,7 +28,10 @@ export function HourInput({ value, onCommit, disabled }: HourInputProps) {
       setDraft(value === null ? '' : String(value));
       return;
     }
-    onCommit(num);
+    // Only save when the value actually changed — an unchanged blur (e.g. because the
+    // user tapped straight to the fire/clown buttons) shouldn't kick off a save that
+    // races with, and can disable, that very tap.
+    if (num !== value) onCommit(num);
   }
 
   return (
@@ -33,7 +43,13 @@ export function HourInput({ value, onCommit, disabled }: HourInputProps) {
         disabled={disabled}
         placeholder="0"
         onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
+        onFocus={() => {
+          focused.current = true;
+        }}
+        onBlur={() => {
+          focused.current = false;
+          commit();
+        }}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
             e.preventDefault();

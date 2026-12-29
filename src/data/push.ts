@@ -44,16 +44,20 @@ async function getPushPublicKey(): Promise<string | null> {
   return cachedPublicKey;
 }
 
-/** Whether the "Turn on notifications" control should render at all. */
+/** Whether the "Turn on notifications" control should render at all. On an iPhone that
+ * hasn't installed the app yet, PushManager doesn't exist no matter what the backend
+ * supports — show the control anyway so NotificationsPanel can explain the install step,
+ * rather than hiding it as if notifications were never coming. */
 export async function isPushAvailable(): Promise<boolean> {
+  if (isIOS() && !isStandalone()) return true;
   if (!hasPushApi()) return false;
   const key = await getPushPublicKey();
   return key !== null;
 }
 
 export async function getPushStatus(): Promise<PushSupport> {
-  if (!hasPushApi()) return 'unsupported';
   if (isIOS() && !isStandalone()) return 'ios-needs-install';
+  if (!hasPushApi()) return 'unsupported';
   if (Notification.permission === 'denied') return 'blocked';
   const reg = await navigator.serviceWorker.ready.catch(() => null);
   if (!reg) return 'off';
