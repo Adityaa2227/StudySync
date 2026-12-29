@@ -4,6 +4,7 @@ import { setMyDayEntry } from '../data/api';
 import { PEOPLE } from '../data/people';
 import type { DayEntry, DsaMark, PersonId } from '../data/types';
 import { Avatar } from './ui/Avatar';
+import { HourInput } from './ui/HourInput';
 
 interface DayEditModalProps {
   day: DayEntry;
@@ -12,13 +13,14 @@ interface DayEditModalProps {
   onChange: () => void;
 }
 
+type Patch = { dsa?: DsaMark; topics?: string[]; hours?: number | null };
+
 export function DayEditModal({ day, currentUsername, onClose, onChange }: DayEditModalProps) {
   const myEntry = day.people[currentUsername];
-  const [dsa, setDsa] = useState<DsaMark>(myEntry.dsa);
-  const [topics, setTopics] = useState<string[]>([...myEntry.topics]);
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pendingPatch, setPendingPatch] = useState<Patch | null>(null);
 
   const dateLabel = new Date(`${day.date}T00:00:00`).toLocaleDateString(undefined, {
     weekday: 'long',
@@ -26,51 +28,42 @@ export function DayEditModal({ day, currentUsername, onClose, onChange }: DayEdi
     day: 'numeric',
   });
 
-  async function save(patch: { dsa?: DsaMark; topics?: string[] }) {
+  // Pessimistic: the UI only shows a change once the server has confirmed it.
+  async function save(patch: Patch): Promise<boolean> {
     setSaving(true);
     setError(null);
+    setPendingPatch(null);
     try {
       await setMyDayEntry(day.date, patch);
       onChange();
+      return true;
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not save. Please try again.');
+      setPendingPatch(patch);
+      return false;
     } finally {
       setSaving(false);
     }
   }
 
-  function setMark(next: DsaMark) {
-    const prev = dsa;
-    setDsa(next);
-    save({ dsa: next }).catch(() => setDsa(prev));
-  }
-
-  function addTopic() {
+  async function addTopic() {
     const text = draft.trim();
     if (!text) return;
-    const next = [...topics, text];
-    setTopics(next);
-    setDraft('');
-    save({ topics: next }).catch(() => setTopics(topics));
+    const ok = await save({ topics: [...myEntry.topics, text] });
+    if (ok) setDraft('');
   }
 
   function removeTopic(index: number) {
-    const next = topics.filter((_, i) => i !== index);
-    setTopics(next);
-    save({ topics: next }).catch(() => setTopics(topics));
+    save({ topics: myEntry.topics.filter((_, i) => i !== index) });
   }
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
-      <div className="relative z-10 max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl sm:p-6">
+      <div className="relative z-10 flex max-h-[85vh] w-full max-w-lg flex-col overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl sm:p-6">
         <div className="flex items-center justify-between">
           <h3 className="font-heading text-lg font-bold text-navy">{dateLabel}</h3>
-          <button
-            onClick={onClose}
-            aria-label="Close"
-            className="rounded-full p-1.5 text-navy/50 hover:bg-navy/5"
-          >
+          <button onClick={onClose} aria-label="Close" className="rounded-full p-1.5 text-navy/50 hover:bg-navy/5">
             ✕
           </button>
         </div>
@@ -81,12 +74,21 @@ export function DayEditModal({ day, currentUsername, onClose, onChange }: DayEdi
           </p>
         )}
 
-        {error && <p className="mt-3 text-sm font-medium text-priyanka">{error}</p>}
+        {error && (
+          <div className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-priyanka/10 px-3 py-2 text-sm text-priyanka">
+            <span>{error}</span>
+            {pendingPatch && (
+              <button onClick={() => save(pendingPatch)} className="shrink-0 font-semibold underline">
+                Retry
+              </button>
+            )}
+          </div>
+        )}
 
         <div className="mt-5 flex flex-col gap-4">
           {PEOPLE.map((person) => {
             const isMe = person.id === currentUsername;
-            const entry = isMe ? { dsa, topics } : day.people[person.id];
+            const entry = day.people[person.id];
             const marker = entry.dsa === 'fire' ? '🔥' : entry.dsa === 'clown' ? '🤡' : null;
 
             return (
@@ -101,27 +103,27 @@ export function DayEditModal({ day, currentUsername, onClose, onChange }: DayEdi
                   {isMe && !day.isFuture ? (
                     <div className="ml-auto flex gap-1.5">
                       <button
-                        onClick={() => setMark('fire')}
+                        onClick={() => save({ dsa: 'fire' })}
                         disabled={saving}
                         aria-label="Mark DSA goal done"
-                        aria-pressed={dsa === 'fire'}
+                        aria-pressed={entry.dsa === 'fire'}
                         className="rounded-full px-2.5 py-1 text-lg transition disabled:opacity-50"
                         style={{
-                          backgroundColor: dsa === 'fire' ? `${person.color}22` : 'transparent',
-                          opacity: dsa === 'fire' ? 1 : 0.35,
+                          backgroundColor: entry.dsa === 'fire' ? `${person.color}22` : 'transparent',
+                          opacity: entry.dsa === 'fire' ? 1 : 0.35,
                         }}
                       >
                         🔥
                       </button>
                       <button
-                        onClick={() => setMark('clown')}
+                        onClick={() => save({ dsa: 'clown' })}
                         disabled={saving}
                         aria-label="Mark DSA goal missed"
-                        aria-pressed={dsa === 'clown'}
+                        aria-pressed={entry.dsa === 'clown'}
                         className="rounded-full px-2.5 py-1 text-lg transition disabled:opacity-50"
                         style={{
-                          backgroundColor: dsa === 'clown' ? `${person.color}22` : 'transparent',
-                          opacity: dsa === 'clown' ? 1 : 0.35,
+                          backgroundColor: entry.dsa === 'clown' ? `${person.color}22` : 'transparent',
+                          opacity: entry.dsa === 'clown' ? 1 : 0.35,
                         }}
                       >
                         🤡
@@ -156,7 +158,7 @@ export function DayEditModal({ day, currentUsername, onClose, onChange }: DayEdi
                 )}
 
                 {isMe && (
-                  <div className="mt-2.5 flex gap-2">
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2">
                     <input
                       value={draft}
                       onChange={(e) => setDraft(e.target.value)}
@@ -165,15 +167,19 @@ export function DayEditModal({ day, currentUsername, onClose, onChange }: DayEdi
                       }}
                       disabled={saving}
                       placeholder="Add a topic (SQL, system design...)"
+                      style={{ fontSize: 16 }}
                       className="min-w-0 flex-1 rounded-xl border border-navy/15 bg-white px-3 py-1.5 text-sm text-navy outline-none focus:border-navy/40 disabled:opacity-50"
                     />
                     <button
                       onClick={addTopic}
                       disabled={saving}
-                      className="shrink-0 rounded-xl bg-navy px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
+                      className="min-h-[36px] shrink-0 rounded-xl bg-navy px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
                     >
                       Add
                     </button>
+                    {!day.isFuture && (
+                      <HourInput value={entry.hours} disabled={saving} onCommit={(hours) => save({ hours })} />
+                    )}
                   </div>
                 )}
               </div>

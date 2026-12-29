@@ -21,30 +21,38 @@ export function DailyPlanner({ year, month, monthLabel, days, onPrevMonth, onNex
   while (cells.length % 7 !== 0) cells.push(null);
 
   return (
-    <Card className="flex flex-col p-5 sm:p-6">
+    <Card className="flex flex-col p-4 sm:p-6">
       <div className="flex items-center justify-between">
         <h2 className="font-heading text-lg font-bold text-navy">Daily Planner</h2>
         <div className="flex items-center gap-1 rounded-full border border-navy/10 bg-white/70 px-2 py-1">
           <button
             onClick={onPrevMonth}
             aria-label="Previous month"
-            className="flex h-6 w-6 items-center justify-center rounded-full text-navy/60 hover:bg-navy/10"
+            className="flex h-8 w-8 items-center justify-center rounded-full text-navy/60 hover:bg-navy/10 sm:h-6 sm:w-6"
           >
             ‹
           </button>
-          <span className="min-w-[88px] text-center text-sm font-semibold text-navy">{monthLabel}</span>
+          <span className="min-w-[76px] text-center text-sm font-semibold text-navy sm:min-w-[88px]">{monthLabel}</span>
           <button
             onClick={onNextMonth}
             aria-label="Next month"
-            className="flex h-6 w-6 items-center justify-center rounded-full text-navy/60 hover:bg-navy/10"
+            className="flex h-8 w-8 items-center justify-center rounded-full text-navy/60 hover:bg-navy/10 sm:h-6 sm:w-6"
           >
             ›
           </button>
         </div>
       </div>
 
-      <div className="mt-4 overflow-x-auto">
-        <div className="min-w-[620px]">
+      {/* Phone: a tappable vertical list, no horizontal scroll needed. */}
+      <div className="mt-4 flex flex-col gap-1.5 sm:hidden">
+        {days.map((day) => (
+          <DayRow key={day.date} day={day} onClick={onDayClick} />
+        ))}
+      </div>
+
+      {/* Tablet/desktop: the familiar month grid. */}
+      <div className="mt-4 hidden overflow-x-auto sm:block">
+        <div className="min-w-[560px]">
           <div className="grid grid-cols-7 gap-1.5">
             {WEEKDAYS.map((w) => (
               <div key={w} className="px-1 pb-1 text-center text-xs font-semibold uppercase tracking-wide text-navy/40">
@@ -67,6 +75,39 @@ export function DailyPlanner({ year, month, monthLabel, days, onPrevMonth, onNex
         <span className="text-navy/40">Tap a day to mark it or plan topics</span>
       </div>
     </Card>
+  );
+}
+
+function DayRow({ day, onClick }: { day: DayEntry; onClick: (day: DayEntry) => void }) {
+  const dateNum = Number(day.date.slice(-2));
+  const weekdayLabel = WEEKDAYS[day.weekday];
+
+  return (
+    <button
+      onClick={() => onClick(day)}
+      className={`flex min-h-[44px] w-full items-center gap-3 rounded-xl border px-3 py-2 text-left transition-colors active:bg-white/80 ${
+        day.isToday ? 'border-priyanka/40 bg-priyanka/10 ring-1 ring-priyanka/30' : 'border-navy/5 bg-white/40'
+      }`}
+    >
+      <div className="flex w-11 shrink-0 flex-col items-center">
+        <span className={`text-[10px] font-semibold uppercase ${day.isToday ? 'text-priyanka' : 'text-navy/40'}`}>
+          {weekdayLabel}
+        </span>
+        <span className={`text-base font-bold ${day.isToday ? 'text-priyanka' : 'text-navy'}`}>{dateNum}</span>
+      </div>
+      <div className="flex flex-1 items-center justify-between gap-1">
+        {PEOPLE.map((person) => {
+          const entry = day.people[person.id];
+          const marker = entry.dsa === 'fire' ? '🔥' : entry.dsa === 'clown' ? '🤡' : day.isFuture ? null : '⚪';
+          return (
+            <span key={person.id} className="flex flex-1 flex-col items-center gap-0.5">
+              <Avatar person={person} size={16} />
+              <span className="text-sm leading-none">{marker ?? '–'}</span>
+            </span>
+          );
+        })}
+      </div>
+    </button>
   );
 }
 

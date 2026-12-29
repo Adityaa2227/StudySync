@@ -1,45 +1,37 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  getEffectiveDayEntry,
   getLeaderboard,
   getMonthCalendar,
   getMonthLabel,
   getMonthStats,
+  getPenalty,
   getSubjectProgress,
-  getTodayGoalStatus,
   subscribe,
 } from './data/api';
 import { configureApiClient } from './data/apiClient';
 import { getAuth, logout } from './data/auth';
-import type { AuthUser, DayEntry, GroupMonthStats, LeaderboardRow, PersonId, SubjectSlice } from './data/types';
+import { getEffectiveYearMonth } from './data/dateUtils';
+import { unsubscribeThisDevice } from './data/push';
+import type { AuthUser, DayEntry, GroupMonthStats, LeaderboardRow, PenaltyInfo, SubjectSlice } from './data/types';
 import type { View } from './views';
+import { AnalyticsPage } from './components/AnalyticsPage';
 import { AuthScreen } from './components/AuthScreen';
-import { Sidebar } from './components/Sidebar';
-import { Header } from './components/Header';
-import { StatsRow } from './components/StatsRow';
-import { DailyPlanner } from './components/DailyPlanner';
-import { Leaderboard } from './components/Leaderboard';
-import { YourStreaks } from './components/YourStreaks';
-import { StudyHoursTrend } from './components/StudyHoursTrend';
-import { SubjectProgress } from './components/SubjectProgress';
-import { DailyGoalProgress } from './components/DailyGoalProgress';
-import { DreamBigCard } from './components/DreamBigCard';
+import { BottomNav } from './components/BottomNav';
 import { DayEditModal } from './components/DayEditModal';
-
-interface TodayGoal {
-  count: number;
-  total: number;
-  perPerson: Record<PersonId, boolean>;
-}
+import { Header } from './components/Header';
+import { HomePage } from './components/HomePage';
+import { LeaderboardPage } from './components/LeaderboardPage';
+import { Sidebar } from './components/Sidebar';
 
 function App() {
-  const today = new Date();
   const [user, setUser] = useState<AuthUser | null>(() => getAuth());
   const [waking, setWaking] = useState(false);
 
-  const [year, setYear] = useState(today.getFullYear());
-  const [month, setMonth] = useState(today.getMonth());
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [view, setView] = useState<View>('dashboard');
+  const effective = getEffectiveYearMonth();
+  const [year, setYear] = useState(effective.year);
+  const [month, setMonth] = useState(effective.month);
+  const [view, setView] = useState<View>('home');
   const [editingDay, setEditingDay] = useState<DayEntry | null>(null);
   const [version, setVersion] = useState(0);
 
@@ -47,7 +39,8 @@ function App() {
   const [stats, setStats] = useState<GroupMonthStats | null>(null);
   const [leaderboard, setLeaderboard] = useState<LeaderboardRow[]>([]);
   const [subjectSlices, setSubjectSlices] = useState<SubjectSlice[]>([]);
-  const [todayGoal, setTodayGoal] = useState<TodayGoal | null>(null);
+  const [todayEntry, setTodayEntry] = useState<DayEntry | null>(null);
+  const [penalty, setPenalty] = useState<PenaltyInfo | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -69,15 +62,17 @@ function App() {
       getMonthStats(year, month),
       getLeaderboard(year, month),
       getSubjectProgress(year, month),
-      getTodayGoalStatus(year, month),
+      getEffectiveDayEntry(),
+      getPenalty(year, month),
     ])
-      .then(([d, s, l, sl, tg]) => {
+      .then(([d, s, l, sl, te, p]) => {
         if (cancelled) return;
         setDays(d);
         setStats(s);
         setLeaderboard(l);
         setSubjectSlices(sl);
-        setTodayGoal(tg);
+        setTodayEntry(te);
+        setPenalty(p);
       })
       .catch((err) => {
         if (cancelled) return;
@@ -103,23 +98,24 @@ function App() {
     setMonth(d.getMonth());
   }
 
-  function navigate(next: View) {
-    setView(next);
-    setMenuOpen(false);
-  }
-
   function handleDayClick(day: DayEntry) {
     setEditingDay(day);
   }
 
+  function handleChange() {
+    setVersion((v) => v + 1);
+  }
+
   function handleLogout() {
+    void unsubscribeThisDevice();
     logout();
     setUser(null);
     setStats(null);
     setDays([]);
     setLeaderboard([]);
     setSubjectSlices([]);
-    setTodayGoal(null);
+    setTodayEntry(null);
+    setPenalty(null);
   }
 
   const wakingBanner = waking && (
@@ -137,7 +133,7 @@ function App() {
     );
   }
 
-  const ready = stats && todayGoal;
+  const ready = stats && todayEntry;
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#ece7fb] via-[#e2ecfb] to-[#fbe6f4]">
@@ -145,27 +141,17 @@ function App() {
       <div className="flex min-h-screen">
         <aside className="hidden w-64 shrink-0 md:block">
           <div className="sticky top-0 h-screen">
-            <Sidebar view={view} onNavigate={navigate} />
+            <Sidebar view={view} onNavigate={setView} />
           </div>
         </aside>
 
-        {menuOpen && (
-          <div className="fixed inset-0 z-50 md:hidden">
-            <div className="absolute inset-0 bg-black/40" onClick={() => setMenuOpen(false)} />
-            <div className="absolute inset-y-0 left-0 w-72 max-w-[85%]">
-              <Sidebar view={view} onNavigate={navigate} onClose={() => setMenuOpen(false)} />
-            </div>
-          </div>
-        )}
-
-        <main className="min-w-0 flex-1 px-4 py-5 sm:px-6 sm:py-6 lg:px-8">
-          <div className="mx-auto flex max-w-[1400px] flex-col gap-5">
+        <main className="min-w-0 flex-1 px-4 py-5 pb-24 sm:px-6 sm:py-6 md:pb-6 lg:px-8">
+          <div className="mx-auto flex max-w-[1400px] flex-col gap-5" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
             <Header
               monthLabel={monthLabel}
               user={user}
               onPrevMonth={goToPrevMonth}
               onNextMonth={goToNextMonth}
-              onOpenMenu={() => setMenuOpen(true)}
               onLogout={handleLogout}
             />
 
@@ -183,51 +169,11 @@ function App() {
 
             {ready && (
               <>
-                {view === 'dashboard' && (
-                  <>
-                    <StatsRow stats={stats} todayGoal={todayGoal} />
-
-                    <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-                      <div className="xl:col-span-2">
-                        <DailyPlanner
-                          year={year}
-                          month={month}
-                          monthLabel={monthLabel}
-                          days={days}
-                          onPrevMonth={goToPrevMonth}
-                          onNextMonth={goToNextMonth}
-                          onDayClick={handleDayClick}
-                        />
-                      </div>
-                      <div className="flex flex-col gap-5">
-                        <Leaderboard rows={leaderboard} />
-                        <YourStreaks stats={stats} />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-                      <div className="lg:col-span-7">
-                        <StudyHoursTrend version={version} />
-                      </div>
-                      <div className="lg:col-span-5">
-                        <SubjectProgress slices={subjectSlices} />
-                      </div>
-                      <div className="lg:col-span-5">
-                        <DailyGoalProgress
-                          count={todayGoal.count}
-                          total={todayGoal.total}
-                          perPerson={todayGoal.perPerson}
-                        />
-                      </div>
-                      <div className="lg:col-span-7">
-                        <DreamBigCard />
-                      </div>
-                    </div>
-                  </>
-                )}
-
-                {view === 'planner' && (
-                  <DailyPlanner
+                {view === 'home' && (
+                  <HomePage
+                    todayEntry={todayEntry}
+                    currentUsername={user.username}
+                    stats={stats}
                     year={year}
                     month={month}
                     monthLabel={monthLabel}
@@ -235,39 +181,21 @@ function App() {
                     onPrevMonth={goToPrevMonth}
                     onNextMonth={goToNextMonth}
                     onDayClick={handleDayClick}
+                    onChange={handleChange}
                   />
                 )}
 
                 {view === 'leaderboard' && (
-                  <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-                    <Leaderboard rows={leaderboard} />
-                    <YourStreaks stats={stats} />
-                  </div>
+                  <LeaderboardPage rows={leaderboard} stats={stats} penalty={penalty} />
                 )}
 
                 {view === 'analytics' && (
-                  <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-                    <div className="lg:col-span-7">
-                      <StudyHoursTrend version={version} />
-                    </div>
-                    <div className="lg:col-span-5">
-                      <SubjectProgress slices={subjectSlices} />
-                    </div>
-                  </div>
-                )}
-
-                {view === 'goals' && (
-                  <div className="flex flex-col gap-5">
-                    <StatsRow stats={stats} todayGoal={todayGoal} />
-                    <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-                      <DailyGoalProgress
-                        count={todayGoal.count}
-                        total={todayGoal.total}
-                        perPerson={todayGoal.perPerson}
-                      />
-                      <DreamBigCard />
-                    </div>
-                  </div>
+                  <AnalyticsPage
+                    version={version}
+                    stats={stats}
+                    currentUsername={user.username}
+                    subjectSlices={subjectSlices}
+                  />
                 )}
               </>
             )}
@@ -275,12 +203,14 @@ function App() {
         </main>
       </div>
 
+      <BottomNav view={view} onNavigate={setView} />
+
       {editingDay && (
         <DayEditModal
           day={editingDay}
           currentUsername={user.username}
           onClose={() => setEditingDay(null)}
-          onChange={() => setVersion((v) => v + 1)}
+          onChange={handleChange}
         />
       )}
     </div>

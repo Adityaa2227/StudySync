@@ -7,29 +7,18 @@ import { SleepingCat } from './icons/SleepingCat';
 interface SidebarProps {
   view: View;
   onNavigate: (view: View) => void;
-  onClose?: () => void;
 }
 
-export function Sidebar({ view, onNavigate, onClose }: SidebarProps) {
+/** Desktop only — phones use BottomNav instead. */
+export function Sidebar({ view, onNavigate }: SidebarProps) {
   return (
     <div className="flex h-full w-full flex-col bg-navy px-5 py-6 text-white">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <BookLogo size={26} />
-          <div>
-            <p className="font-heading text-lg font-semibold leading-tight">StudySync</p>
-            <p className="text-[11px] tracking-wide text-white/50">Plan · Study · Grow</p>
-          </div>
+      <div className="flex items-center gap-2.5">
+        <BookLogo size={26} />
+        <div>
+          <p className="font-heading text-lg font-semibold leading-tight">StudySync</p>
+          <p className="text-[11px] tracking-wide text-white/50">Plan · Study · Grow</p>
         </div>
-        {onClose && (
-          <button
-            onClick={onClose}
-            aria-label="Close menu"
-            className="rounded-full p-1.5 text-white/60 hover:bg-white/10 hover:text-white md:hidden"
-          >
-            ✕
-          </button>
-        )}
       </div>
 
       <nav className="mt-8 flex flex-col gap-1">
@@ -50,18 +39,13 @@ export function Sidebar({ view, onNavigate, onClose }: SidebarProps) {
       </nav>
 
       <div className="mt-8">
-        <p className="px-1 text-[11px] font-semibold uppercase tracking-wider text-white/40">
-          Our Squad
-        </p>
+        <p className="px-1 text-[11px] font-semibold uppercase tracking-wider text-white/40">Our Squad</p>
         <div className="mt-3 flex flex-col gap-2.5">
           {PEOPLE.map((person) => (
             <div key={person.id} className="flex items-center gap-2.5 px-1">
               <Avatar person={person} size={28} />
               <span className="text-sm text-white/80">{person.name}</span>
-              <span
-                className="ml-auto h-2 w-2 rounded-full"
-                style={{ backgroundColor: person.color }}
-              />
+              <span className="ml-auto h-2 w-2 rounded-full" style={{ backgroundColor: person.color }} />
             </div>
           ))}
         </div>
