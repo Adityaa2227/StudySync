@@ -96,7 +96,7 @@ export function StatsRow({ stats, todayGoal }: StatsRowProps) {
         </div>
         <div className="h-2.5 w-full rounded-full bg-navy/10">
           <div
-            className="h-2.5 rounded-full bg-gradient-to-r from-aditya via-ansh to-priyanka transition-all"
+            className="h-2.5 rounded-full bg-gradient-to-r from-aditya via-anushka to-priyanka transition-all"
             style={{ width: `${goalPct}%` }}
           />
         </div>

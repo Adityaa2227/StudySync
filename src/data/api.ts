@@ -2,9 +2,15 @@
  * Sample-data "API". Every function here is the seam a real backend will
  * replace later (e.g. swap the body for a fetch call) — components should
  * only ever import from this file, never from generator.ts directly.
+ *
+ * Until a backend exists, edits made through setDayEntry are kept in the
+ * browser (localStorage) layered on top of the generated sample data, using
+ * the same shape the backend will eventually store: one entry per member
+ * per date, with `dsa` ("fire" | "clown" | null), `topics` (string[]) and
+ * an optional derived `hours`.
  */
 import { PEOPLE } from './people';
-import { generateMonthDays, getPersonEntryForDate, startOfDay, toISODate } from './generator';
+import { getPersonEntryForDate, startOfDay, toISODate } from './generator';
 import type {
   DayEntry,
   DayPersonEntry,
@@ -25,10 +31,6 @@ export function getMonthLabel(year: number, month: number): string {
   return `${MONTH_LABELS[month]} ${year}`;
 }
 
-export function getMonthCalendar(year: number, month: number): DayEntry[] {
-  return generateMonthDays(year, month);
-}
-
 function hoursForEntry(entry: DayPersonEntry): number {
   if (entry.dsa === null) return 0;
   const base = entry.dsa === 'fire' ? 1.5 : 0.5;
@@ -39,6 +41,95 @@ function pointsForEntry(entry: DayPersonEntry): number {
   if (entry.dsa === null) return 0;
   const base = entry.dsa === 'fire' ? 10 : 3;
   return base + entry.topics.length * 2;
+}
+
+// --- Local overrides (stand-in for a backend) -----------------------------
+
+interface StoredEntry {
+  dsa: DayPersonEntry['dsa'];
+  topics: string[];
+  hours: number;
+}
+
+const OVERRIDES_KEY = 'studysync:overrides:v1';
+const listeners = new Set<() => void>();
+
+function loadOverrides(): Record<string, StoredEntry> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(OVERRIDES_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, StoredEntry>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function persistOverrides() {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(OVERRIDES_KEY, JSON.stringify(overrides));
+  } catch {
+    // ignore storage failures (private mode, quota, ...)
+  }
+}
+
+const overrides: Record<string, StoredEntry> = loadOverrides();
+
+function overrideKey(iso: string, personId: PersonId): string {
+  return `${iso}:${personId}`;
+}
+
+/** Subscribe to local data changes made through setDayEntry. Returns an unsubscribe fn. */
+export function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** Record a member's mark and/or topics for one date. Patch fields are merged onto the existing entry. */
+export function setDayEntry(date: string, personId: PersonId, patch: { dsa?: DayPersonEntry['dsa']; topics?: string[] }): void {
+  const key = overrideKey(date, personId);
+  const [y, m, d] = date.split('-').map(Number);
+  const current = getEntry(new Date(y, (m ?? 1) - 1, d ?? 1), personId);
+
+  const next: DayPersonEntry = {
+    dsa: patch.dsa !== undefined ? patch.dsa : current.dsa,
+    topics: patch.topics !== undefined ? patch.topics : current.topics,
+  };
+
+  overrides[key] = { dsa: next.dsa, topics: next.topics, hours: hoursForEntry(next) };
+  persistOverrides();
+  listeners.forEach((l) => l());
+}
+
+function getEntry(date: Date, personId: PersonId): DayPersonEntry {
+  const iso = toISODate(startOfDay(date));
+  const stored = overrides[overrideKey(iso, personId)];
+  if (stored) return { dsa: stored.dsa, topics: stored.topics };
+  return getPersonEntryForDate(date, personId);
+}
+
+// --- Read API ---------------------------------------------------------------
+
+export function getMonthCalendar(year: number, month: number): DayEntry[] {
+  const today = startOfDay(new Date());
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const days: DayEntry[] = [];
+
+  for (let d = 1; d <= daysInMonth; d++) {
+    const date = new Date(year, month, d);
+    const iso = toISODate(date);
+    const isFuture = date.getTime() > today.getTime();
+    const isToday = iso === toISODate(today);
+
+    const people = {} as DayEntry['people'];
+    for (const p of PEOPLE) {
+      people[p.id] = isFuture ? { dsa: null, topics: [] } : getEntry(date, p.id);
+    }
+
+    days.push({ date: iso, weekday: date.getDay(), isToday, isFuture, people });
+  }
+
+  return days;
 }
 
 export function getMonthStats(year: number, month: number): GroupMonthStats {
@@ -97,7 +188,7 @@ function computeCurrentStreak(personId: PersonId): number {
   let streak = 0;
   const cursor = startOfDay(new Date());
   while (true) {
-    const entry = getPersonEntryForDate(cursor, personId);
+    const entry = getEntry(cursor, personId);
     if (entry.dsa !== 'fire') break;
     streak++;
     cursor.setDate(cursor.getDate() - 1);
@@ -109,7 +200,7 @@ function computeSquadStreak(): number {
   let streak = 0;
   const cursor = startOfDay(new Date());
   while (true) {
-    const allFire = PEOPLE.every((p) => getPersonEntryForDate(cursor, p.id).dsa === 'fire');
+    const allFire = PEOPLE.every((p) => getEntry(cursor, p.id).dsa === 'fire');
     if (!allFire) break;
     streak++;
     cursor.setDate(cursor.getDate() - 1);
@@ -138,7 +229,7 @@ export function getTodayGoalStatus(): { count: number; total: number; perPerson:
   const perPerson = {} as Record<PersonId, boolean>;
   let count = 0;
   for (const p of PEOPLE) {
-    const fire = getPersonEntryForDate(today, p.id).dsa === 'fire';
+    const fire = getEntry(today, p.id).dsa === 'fire';
     perPerson[p.id] = fire;
     if (fire) count++;
   }
@@ -164,9 +255,9 @@ export function getStudyHoursTrend(range: 'week' | 'month' | 'all'): TrendPoint[
       date.setDate(date.getDate() + i);
       points.push({
         label: WEEKDAY_LABELS[date.getDay()],
-        aditya: hoursForEntry(getPersonEntryForDate(date, 'aditya')),
-        priyanka: hoursForEntry(getPersonEntryForDate(date, 'priyanka')),
-        ansh: hoursForEntry(getPersonEntryForDate(date, 'ansh')),
+        aditya: hoursForEntry(getEntry(date, 'aditya')),
+        priyanka: hoursForEntry(getEntry(date, 'priyanka')),
+        anushka: hoursForEntry(getEntry(date, 'anushka')),
       });
     }
     return points;
@@ -177,23 +268,23 @@ export function getStudyHoursTrend(range: 'week' | 'month' | 'all'): TrendPoint[
     const month = today.getMonth();
     const days = getMonthCalendar(year, month);
     const weeks: TrendPoint[] = [];
-    let current: TrendPoint = { label: 'Wk 1', aditya: 0, priyanka: 0, ansh: 0 };
+    let current: TrendPoint = { label: 'Wk 1', aditya: 0, priyanka: 0, anushka: 0 };
     let weekNum = 1;
 
     days.forEach((day, idx) => {
       if (!day.isFuture) {
         current.aditya += hoursForEntry(day.people.aditya);
         current.priyanka += hoursForEntry(day.people.priyanka);
-        current.ansh += hoursForEntry(day.people.ansh);
+        current.anushka += hoursForEntry(day.people.anushka);
       }
       const isLastOfWeek = day.weekday === 6 || idx === days.length - 1;
       if (isLastOfWeek) {
         current.aditya = Math.round(current.aditya * 10) / 10;
         current.priyanka = Math.round(current.priyanka * 10) / 10;
-        current.ansh = Math.round(current.ansh * 10) / 10;
+        current.anushka = Math.round(current.anushka * 10) / 10;
         weeks.push(current);
         weekNum++;
-        current = { label: `Wk ${weekNum}`, aditya: 0, priyanka: 0, ansh: 0 };
+        current = { label: `Wk ${weekNum}`, aditya: 0, priyanka: 0, anushka: 0 };
       }
     });
 
@@ -208,7 +299,7 @@ export function getStudyHoursTrend(range: 'week' | 'month' | 'all'): TrendPoint[
       label: MONTH_LABELS[d.getMonth()],
       aditya: stats.perPerson.aditya.hours,
       priyanka: stats.perPerson.priyanka.hours,
-      ansh: stats.perPerson.ansh.hours,
+      anushka: stats.perPerson.anushka.hours,
     });
   }
   return months;

@@ -1,4 +1,4 @@
-export type PersonId = 'aditya' | 'priyanka' | 'ansh';
+export type PersonId = 'aditya' | 'priyanka' | 'anushka';
 
 export interface Person {
   id: PersonId;
@@ -55,7 +55,7 @@ export interface TrendPoint {
   label: string;
   aditya: number;
   priyanka: number;
-  ansh: number;
+  anushka: number;
 }
 
 export interface SubjectSlice {

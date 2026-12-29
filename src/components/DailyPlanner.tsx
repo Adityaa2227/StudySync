@@ -12,9 +12,10 @@ interface DailyPlannerProps {
   days: DayEntry[];
   onPrevMonth: () => void;
   onNextMonth: () => void;
+  onDayClick: (day: DayEntry) => void;
 }
 
-export function DailyPlanner({ year, month, monthLabel, days, onPrevMonth, onNextMonth }: DailyPlannerProps) {
+export function DailyPlanner({ year, month, monthLabel, days, onPrevMonth, onNextMonth, onDayClick }: DailyPlannerProps) {
   const firstWeekday = new Date(year, month, 1).getDay();
   const cells: (DayEntry | null)[] = [...Array(firstWeekday).fill(null), ...days];
   while (cells.length % 7 !== 0) cells.push(null);
@@ -54,7 +55,7 @@ export function DailyPlanner({ year, month, monthLabel, days, onPrevMonth, onNex
 
           <div className="mt-1 grid grid-cols-7 gap-1.5">
             {cells.map((day, idx) => (
-              <DayCell key={idx} day={day} />
+              <DayCell key={idx} day={day} onClick={onDayClick} />
             ))}
           </div>
         </div>
@@ -63,25 +64,40 @@ export function DailyPlanner({ year, month, monthLabel, days, onPrevMonth, onNex
       <div className="mt-5 flex flex-wrap items-center gap-5 border-t border-navy/10 pt-4 text-sm text-navy/60">
         <span className="flex items-center gap-1.5">🔥 = Goal Done</span>
         <span className="flex items-center gap-1.5">🤡 = Goal Missed</span>
+        <span className="text-navy/40">Tap a day to mark it</span>
       </div>
     </Card>
   );
 }
 
-function DayCell({ day }: { day: DayEntry | null }) {
+function DayCell({ day, onClick }: { day: DayEntry | null; onClick: (day: DayEntry) => void }) {
   if (!day) {
     return <div className="min-h-[92px] rounded-xl" />;
   }
 
   const dateNum = Number(day.date.slice(-2));
+  const clickable = !day.isFuture;
 
   return (
     <div
+      onClick={clickable ? () => onClick(day) : undefined}
+      role={clickable ? 'button' : undefined}
+      tabIndex={clickable ? 0 : undefined}
+      onKeyDown={
+        clickable
+          ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onClick(day);
+              }
+            }
+          : undefined
+      }
       className={`flex min-h-[92px] flex-col gap-0.5 rounded-xl border p-1.5 ${
         day.isToday
           ? 'border-priyanka/40 bg-priyanka/10 ring-1 ring-priyanka/30'
           : 'border-navy/5 bg-white/40'
-      }`}
+      } ${clickable ? 'cursor-pointer transition-colors hover:border-navy/20 hover:bg-white/70' : ''}`}
     >
       <span className={`text-[11px] font-semibold ${day.isToday ? 'text-priyanka' : 'text-navy/50'}`}>
         {dateNum}

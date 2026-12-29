@@ -1,5 +1,4 @@
-import { PEOPLE } from './people';
-import type { DayEntry, DayPersonEntry, PersonId } from './types';
+import type { DayPersonEntry, PersonId } from './types';
 
 const TOPIC_POOL = ['SQL', 'System Design', 'AI/ML', 'OS', 'Networking', 'Aptitude', 'Mock Interview', 'Behavioral'];
 
@@ -58,26 +57,4 @@ export function getPersonEntryForDate(date: Date, personId: PersonId): DayPerson
   const day = startOfDay(date);
   const iso = toISODate(day);
   return generatePersonEntry(iso, personId, day.getTime() > today.getTime());
-}
-
-export function generateMonthDays(year: number, month: number): DayEntry[] {
-  const today = startOfDay(new Date());
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const days: DayEntry[] = [];
-
-  for (let d = 1; d <= daysInMonth; d++) {
-    const date = new Date(year, month, d);
-    const iso = toISODate(date);
-    const isFuture = date.getTime() > today.getTime();
-    const isToday = iso === toISODate(today);
-
-    const people = {} as DayEntry['people'];
-    for (const p of PEOPLE) {
-      people[p.id] = generatePersonEntry(iso, p.id, isFuture);
-    }
-
-    days.push({ date: iso, weekday: date.getDay(), isToday, isFuture, people });
-  }
-
-  return days;
 }

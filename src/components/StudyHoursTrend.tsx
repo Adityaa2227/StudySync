@@ -36,10 +36,10 @@ export function StudyHoursTrend() {
 
       <div className="mt-4 h-64 w-full">
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data} margin={{ top: 4, right: 4, left: -16, bottom: 0 }}>
+          <BarChart data={data} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
             <CartesianGrid vertical={false} stroke="rgba(28,26,58,0.08)" />
             <XAxis dataKey="label" tick={{ fontSize: 12, fill: 'rgba(28,26,58,0.5)' }} axisLine={false} tickLine={false} />
-            <YAxis tick={{ fontSize: 12, fill: 'rgba(28,26,58,0.5)' }} axisLine={false} tickLine={false} width={32} />
+            <YAxis tick={{ fontSize: 12, fill: 'rgba(28,26,58,0.5)' }} axisLine={false} tickLine={false} width={36} allowDecimals={false} />
             <Tooltip
               cursor={{ fill: 'rgba(28,26,58,0.05)' }}
               contentStyle={{

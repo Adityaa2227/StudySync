@@ -1,24 +1,21 @@
 import { PEOPLE } from '../data/people';
+import { NAV_ITEMS, type View } from '../views';
 import { Avatar } from './ui/Avatar';
-
-const NAV_ITEMS = [
-  { label: 'Dashboard', icon: '📊', active: true },
-  { label: 'Daily Planner', icon: '📅', active: false },
-  { label: 'Leaderboard', icon: '🏆', active: false },
-  { label: 'Analytics', icon: '📈', active: false },
-  { label: 'Goals', icon: '🎯', active: false },
-];
+import { BookLogo } from './icons/BookLogo';
+import { SleepingCat } from './icons/SleepingCat';
 
 interface SidebarProps {
+  view: View;
+  onNavigate: (view: View) => void;
   onClose?: () => void;
 }
 
-export function Sidebar({ onClose }: SidebarProps) {
+export function Sidebar({ view, onNavigate, onClose }: SidebarProps) {
   return (
     <div className="flex h-full w-full flex-col bg-navy px-5 py-6 text-white">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <span className="text-2xl">📖</span>
+          <BookLogo size={26} />
           <div>
             <p className="font-heading text-lg font-semibold leading-tight">StudySync</p>
             <p className="text-[11px] tracking-wide text-white/50">Plan · Study · Grow</p>
@@ -38,9 +35,10 @@ export function Sidebar({ onClose }: SidebarProps) {
       <nav className="mt-8 flex flex-col gap-1">
         {NAV_ITEMS.map((item) => (
           <button
-            key={item.label}
+            key={item.view}
+            onClick={() => onNavigate(item.view)}
             className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm font-medium transition-colors ${
-              item.active
+              view === item.view
                 ? 'bg-white/15 text-white shadow-inner'
                 : 'text-white/60 hover:bg-white/5 hover:text-white/90'
             }`}
@@ -69,10 +67,9 @@ export function Sidebar({ onClose }: SidebarProps) {
         </div>
       </div>
 
-      <div className="mt-auto flex flex-col items-center pt-8 text-center">
-        <span className="text-4xl">😴🐱</span>
-        <span className="-mt-1 text-xl">📚📚📚</span>
-        <p className="mt-2 font-hand text-2xl text-white/70">Together Stronger</p>
+      <div className="mt-auto flex flex-col items-center pt-6 text-center">
+        <SleepingCat width={128} />
+        <p className="mt-1 font-hand text-2xl text-white/70">Together Stronger</p>
       </div>
     </div>
   );
