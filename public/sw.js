@@ -3,7 +3,7 @@
 // anything carrying an Authorization header (the auth token must never land in a cache).
 const CACHE_NAME = 'studysync-static-v1';
 
-self.addEventListener('install', (event) => {
+self.addEventListener('install', () => {
   self.skipWaiting();
 });
 

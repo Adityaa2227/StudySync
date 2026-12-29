@@ -5,7 +5,7 @@ import { PEOPLE } from '../data/people';
 import type { AuthUser, PersonId } from '../data/types';
 import { Avatar } from './ui/Avatar';
 import { Card } from './ui/Card';
-import { BookLogo } from './icons/BookLogo';
+import { AppIcon } from './icons/AppIcon';
 
 interface AuthScreenProps {
   onAuthed: (user: AuthUser) => void;
@@ -47,7 +47,7 @@ export function AuthScreen({ onAuthed }: AuthScreenProps) {
     <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-[#ece7fb] via-[#e2ecfb] to-[#fbe6f4] px-4">
       <Card className="w-full max-w-sm p-6 sm:p-8">
         <div className="flex items-center justify-center gap-2.5">
-          <BookLogo size={28} />
+          <AppIcon size={40} />
           <div className="text-center">
             <p className="font-heading text-xl font-bold text-navy">StudySync</p>
             <p className="text-xs tracking-wide text-navy/50">Plan · Study · Grow</p>

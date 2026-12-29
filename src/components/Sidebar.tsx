@@ -1,7 +1,7 @@
 import { PEOPLE } from '../data/people';
 import { NAV_ITEMS, type View } from '../views';
 import { Avatar } from './ui/Avatar';
-import { BookLogo } from './icons/BookLogo';
+import { AppIcon } from './icons/AppIcon';
 import { SleepingCat } from './icons/SleepingCat';
 
 interface SidebarProps {
@@ -14,7 +14,7 @@ export function Sidebar({ view, onNavigate }: SidebarProps) {
   return (
     <div className="flex h-full w-full flex-col bg-navy px-5 py-6 text-white">
       <div className="flex items-center gap-2.5">
-        <BookLogo size={26} />
+        <AppIcon size={32} />
         <div>
           <p className="font-heading text-lg font-semibold leading-tight">StudySync</p>
           <p className="text-[11px] tracking-wide text-white/50">Plan · Study · Grow</p>
