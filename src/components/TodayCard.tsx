@@ -8,6 +8,7 @@ import { NudgeButton } from './NudgeButton';
 import { Avatar } from './ui/Avatar';
 import { Card } from './ui/Card';
 import { ChuttiButton } from './ui/ChuttiButton';
+import { ClearLogButton } from './ui/ClearLogButton';
 import { HourInput } from './ui/HourInput';
 
 interface TodayCardProps {
@@ -20,11 +21,14 @@ interface TodayCardProps {
 }
 
 type Patch = { dsa?: DsaMark; topics?: string[]; hours?: number | null; leave?: boolean };
+type Kind = 'mark' | 'hours' | 'topics' | 'leave' | 'clear';
 
 /** Which field a patch touches, so an in-flight save only disables the control for that
  * field — e.g. an hours autosave on blur must never disable the 🔥/🤡 buttons, or a tap
- * on them right after typing hours is likely to land on a disabled button and be lost. */
-function patchKind(patch: Patch): 'mark' | 'hours' | 'topics' | 'leave' {
+ * on them right after typing hours is likely to land on a disabled button and be lost.
+ * Clear log is the one exception: it touches every field at once, so it's always passed
+ * explicitly rather than inferred, and disables every control in the row while it saves. */
+function patchKind(patch: Patch): Exclude<Kind, 'clear'> {
   if (patch.dsa !== undefined) return 'mark';
   if (patch.hours !== undefined) return 'hours';
   if (patch.leave !== undefined) return 'leave';
@@ -35,18 +39,20 @@ export function TodayCard({ day, currentUsername, ownStreak, ownHours, ownLeave,
   const me = day.people[currentUsername];
   const [editing, setEditing] = useState(me.dsa === null);
   const [draft, setDraft] = useState('');
-  const [busyKinds, setBusyKinds] = useState<Set<string>>(new Set());
+  const [busyKinds, setBusyKinds] = useState<Set<Kind>>(new Set());
   const [error, setError] = useState<string | null>(null);
-  const [pendingPatch, setPendingPatch] = useState<Patch | null>(null);
+  const [pendingPatch, setPendingPatch] = useState<{ patch: Patch; kind: Kind } | null>(null);
+  const [clearSignal, setClearSignal] = useState(0);
   const saving = busyKinds.size > 0;
+  const hasLogToday = me.dsa !== null || me.topics.length > 0 || me.hours !== null;
 
   const dateLabel = new Date(`${day.date}T00:00:00`).toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
   const lateNight = isInLateNightWindow();
 
   // Pessimistic by design: the UI only reflects a change once the server confirms it,
   // so a mark is never shown as saved before it really is.
-  async function save(patch: Patch): Promise<boolean> {
-    const kind = patchKind(patch);
+  async function save(patch: Patch, kindOverride?: Kind): Promise<boolean> {
+    const kind = kindOverride ?? patchKind(patch);
     setBusyKinds((s) => new Set(s).add(kind));
     setError(null);
     setPendingPatch(null);
@@ -57,7 +63,7 @@ export function TodayCard({ day, currentUsername, ownStreak, ownHours, ownLeave,
       return true;
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not save. Please try again.');
-      setPendingPatch(patch);
+      setPendingPatch({ patch, kind });
       return false;
     } finally {
       setBusyKinds((s) => {
@@ -79,6 +85,12 @@ export function TodayCard({ day, currentUsername, ownStreak, ownHours, ownLeave,
     save({ topics: me.topics.filter((_, i) => i !== index) });
   }
 
+  async function clearLog() {
+    // Never send `leave` here — the backend rejects it once the day has ended.
+    const ok = await save({ dsa: null, topics: [], hours: null }, 'clear');
+    if (ok) setClearSignal((n) => n + 1);
+  }
+
   return (
     <Card className="p-5 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -96,7 +108,11 @@ export function TodayCard({ day, currentUsername, ownStreak, ownHours, ownLeave,
         <div className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-priyanka/10 px-3 py-2 text-sm text-priyanka">
           <span>{error}</span>
           {pendingPatch && (
-            <button onClick={() => save(pendingPatch)} disabled={saving} className="shrink-0 font-semibold underline disabled:opacity-50">
+            <button
+              onClick={() => save(pendingPatch.patch, pendingPatch.kind)}
+              disabled={saving}
+              className="shrink-0 font-semibold underline disabled:opacity-50"
+            >
               Retry
             </button>
           )}
@@ -124,7 +140,7 @@ export function TodayCard({ day, currentUsername, ownStreak, ownHours, ownLeave,
             <div className="ml-auto flex gap-2">
               <button
                 onClick={() => save({ dsa: 'fire' })}
-                disabled={busyKinds.has('mark')}
+                disabled={busyKinds.has('mark') || busyKinds.has('clear')}
                 aria-label="Mark DSA goal done"
                 aria-pressed={me.dsa === 'fire'}
                 className="flex h-11 w-11 items-center justify-center rounded-full text-2xl transition disabled:opacity-50"
@@ -134,7 +150,7 @@ export function TodayCard({ day, currentUsername, ownStreak, ownHours, ownLeave,
               </button>
               <button
                 onClick={() => save({ dsa: 'clown' })}
-                disabled={busyKinds.has('mark')}
+                disabled={busyKinds.has('mark') || busyKinds.has('clear')}
                 aria-label="Mark DSA goal missed"
                 aria-pressed={me.dsa === 'clown'}
                 className="flex h-11 w-11 items-center justify-center rounded-full text-2xl transition disabled:opacity-50"
@@ -150,19 +166,25 @@ export function TodayCard({ day, currentUsername, ownStreak, ownHours, ownLeave,
           <ChuttiButton
             leave={me.leave}
             leaveStatus={ownLeave}
-            disabled={busyKinds.has('leave') || busyKinds.has('mark')}
+            disabled={busyKinds.has('leave') || busyKinds.has('mark') || busyKinds.has('clear')}
             dateLabel="today"
             onSet={() => save({ leave: true })}
             onCancel={() => save({ leave: false })}
           />
         </div>
 
+        {hasLogToday && (
+          <div className="mt-2">
+            <ClearLogButton disabled={saving} isPast={false} onConfirm={clearLog} />
+          </div>
+        )}
+
         {me.topics.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-1.5">
             {me.topics.map((topic, i) => (
               <span key={`${topic}-${i}`} className="flex items-center gap-1 rounded-full bg-navy/5 px-2.5 py-1 text-xs text-navy/70">
                 {topic}
-                <button onClick={() => removeTopic(i)} disabled={busyKinds.has('topics')} className="text-navy/40 hover:text-navy disabled:opacity-50">
+                <button onClick={() => removeTopic(i)} disabled={busyKinds.has('topics') || busyKinds.has('clear')} className="text-navy/40 hover:text-navy disabled:opacity-50">
                   ✕
                 </button>
               </span>
@@ -177,19 +199,19 @@ export function TodayCard({ day, currentUsername, ownStreak, ownHours, ownLeave,
             onKeyDown={(e) => {
               if (e.key === 'Enter') addTopic();
             }}
-            disabled={busyKinds.has('topics')}
+            disabled={busyKinds.has('topics') || busyKinds.has('clear')}
             placeholder="Add a topic (SQL, system design...)"
             style={{ fontSize: 16 }}
             className="min-w-0 flex-1 rounded-xl border border-navy/15 bg-white px-3 py-2 text-sm text-navy outline-none focus:border-navy/40 disabled:opacity-50"
           />
           <button
             onClick={addTopic}
-            disabled={busyKinds.has('topics')}
+            disabled={busyKinds.has('topics') || busyKinds.has('clear')}
             className="min-h-[40px] shrink-0 rounded-xl bg-navy px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
           >
             Add
           </button>
-          <HourInput value={me.hours} disabled={busyKinds.has('hours')} onCommit={(hours) => save({ hours })} />
+          <HourInput value={me.hours} disabled={busyKinds.has('hours') || busyKinds.has('clear')} clearSignal={clearSignal} onCommit={(hours) => save({ hours })} />
         </div>
       </div>
 
