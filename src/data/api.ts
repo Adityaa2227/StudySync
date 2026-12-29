@@ -38,6 +38,8 @@ interface BackendEntry {
   dsa: DsaMark;
   topics: string[];
   hours: number | null;
+  // Optional: stays undefined when read from a backend that doesn't know this field yet.
+  note?: string | null;
   leave?: boolean;
   updatedAt: string;
 }
@@ -132,8 +134,14 @@ function fetchSummary(year: number, month: number): Promise<SummaryResponse> {
 }
 
 function toPersonEntry(entry: BackendEntry | null): DayPersonEntry {
-  if (!entry) return { dsa: null, topics: [], hours: null, leave: false };
-  return { dsa: entry.dsa, topics: entry.topics, hours: entry.hours, leave: entry.leave ?? false };
+  if (!entry) return { dsa: null, topics: [], hours: null, note: null, leave: false };
+  return {
+    dsa: entry.dsa,
+    topics: entry.topics,
+    hours: entry.hours,
+    note: entry.note ?? null,
+    leave: entry.leave ?? false,
+  };
 }
 
 // --- Read API -----------------------------------------------------------------
@@ -167,7 +175,7 @@ export async function getEffectiveDayEntry(): Promise<DayEntry> {
   if (found) return found;
   // Extremely defensive fallback: build an empty entry if the API ever omits today's date.
   const people = {} as DayEntry['people'];
-  for (const p of PEOPLE) people[p.id] = { dsa: null, topics: [], hours: null, leave: false };
+  for (const p of PEOPLE) people[p.id] = { dsa: null, topics: [], hours: null, note: null, leave: false };
   return { date: todayIso, weekday: parseISODate(todayIso).getDay(), isToday: true, isFuture: false, people };
 }
 
@@ -343,7 +351,7 @@ export async function getPenalty(year: number, month: number): Promise<PenaltyIn
 
 export async function setMyDayEntry(
   date: string,
-  patch: { dsa?: DsaMark; topics?: string[]; hours?: number | null; leave?: boolean },
+  patch: { dsa?: DsaMark; topics?: string[]; hours?: number | null; note?: string | null; leave?: boolean },
 ): Promise<void> {
   await api.patch(`/entries/${date}`, patch);
   invalidateCaches();
@@ -404,4 +412,15 @@ export type NotifyResult = Partial<Record<PersonId, { sent: boolean; title: stri
  * couldn't write a usable text for a context-driven send. */
 export async function sendNotify(to: PersonId[], context: string | null): Promise<NotifyResult> {
   return api.post<NotifyResult>('/notify', { to, ...(context ? { context } : {}) });
+}
+
+// --- Refine a day note with AI -----------------------------------------------------
+
+/** Tidies up free text into neat bullet points, in whichever language it was written in.
+ * Doesn't save or log anything — the caller decides whether to use the result. Throws
+ * ApiError (404 if the route isn't live yet, 503 if the AI couldn't write a usable reply,
+ * 400 if held back by a brief per-person cooldown). */
+export async function refineNote(text: string): Promise<string> {
+  const { refined } = await api.post<{ refined: string }>('/entries/refine', { text });
+  return refined;
 }

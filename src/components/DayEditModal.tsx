@@ -7,6 +7,8 @@ import { Avatar } from './ui/Avatar';
 import { ChuttiButton } from './ui/ChuttiButton';
 import { ClearLogButton } from './ui/ClearLogButton';
 import { HourInput } from './ui/HourInput';
+import { NoteDisplay } from './ui/NoteDisplay';
+import { NoteInput } from './ui/NoteInput';
 
 interface DayEditModalProps {
   day: DayEntry;
@@ -16,8 +18,8 @@ interface DayEditModalProps {
   onChange: () => void;
 }
 
-type Patch = { dsa?: DsaMark; topics?: string[]; hours?: number | null; leave?: boolean };
-type Kind = 'mark' | 'hours' | 'topics' | 'leave' | 'clear';
+type Patch = { dsa?: DsaMark; topics?: string[]; hours?: number | null; note?: string | null; leave?: boolean };
+type Kind = 'mark' | 'hours' | 'topics' | 'note' | 'leave' | 'clear';
 
 /** Which field a patch touches, so an in-flight save only disables the control for that
  * field — e.g. an hours autosave on blur must never disable the 🔥/🤡 buttons, or a tap
@@ -27,6 +29,7 @@ type Kind = 'mark' | 'hours' | 'topics' | 'leave' | 'clear';
 function patchKind(patch: Patch): Exclude<Kind, 'clear'> {
   if (patch.dsa !== undefined) return 'mark';
   if (patch.hours !== undefined) return 'hours';
+  if (patch.note !== undefined) return 'note';
   if (patch.leave !== undefined) return 'leave';
   return 'topics';
 }
@@ -40,7 +43,7 @@ export function DayEditModal({ day, currentUsername, ownLeave, onClose, onChange
   const [pendingPatch, setPendingPatch] = useState<{ patch: Patch; kind: Kind } | null>(null);
   const [clearSignal, setClearSignal] = useState(0);
   const saving = busyKinds.size > 0;
-  const hasOwnLog = myEntry.dsa !== null || myEntry.topics.length > 0 || myEntry.hours !== null;
+  const hasOwnLog = myEntry.dsa !== null || myEntry.topics.length > 0 || myEntry.hours !== null || myEntry.note !== null;
 
   const dateLabel = new Date(`${day.date}T00:00:00`).toLocaleDateString(undefined, {
     weekday: 'long',
@@ -83,8 +86,12 @@ export function DayEditModal({ day, currentUsername, ownLeave, onClose, onChange
   }
 
   async function clearLog() {
-    // Never send `leave` here — the backend rejects it once the day has ended.
-    const ok = await save({ dsa: null, topics: [], hours: null }, 'clear');
+    // Never send `leave` here — the backend rejects it once the day has ended. `note` is
+    // only sent when there's one to clear, so Clear log still works against a backend that
+    // doesn't know the note field yet (one can only exist there once that backend does).
+    const patch: Patch = { dsa: null, topics: [], hours: null };
+    if (myEntry.note !== null) patch.note = null;
+    const ok = await save(patch, 'clear');
     if (ok) setClearSignal((n) => n + 1);
   }
 
@@ -235,6 +242,17 @@ export function DayEditModal({ day, currentUsername, ownLeave, onClose, onChange
                     )}
                   </div>
                 )}
+
+                {isMe && !day.isFuture && (
+                  <NoteInput
+                    value={entry.note}
+                    disabled={busyKinds.has('note') || busyKinds.has('clear')}
+                    clearSignal={clearSignal}
+                    onCommit={(note) => save({ note })}
+                  />
+                )}
+
+                {!isMe && entry.note && <NoteDisplay note={entry.note} />}
 
                 {isMe && !day.isFuture && hasOwnLog && (
                   <div className="mt-2">
