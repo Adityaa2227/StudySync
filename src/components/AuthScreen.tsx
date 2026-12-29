@@ -115,7 +115,9 @@ export function AuthScreen({ onAuthed }: AuthScreenProps) {
               onChange={(e) => setPassword(e.target.value)}
               required
               minLength={8}
+              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
               className="rounded-xl border border-navy/15 bg-white px-3 py-2 text-sm text-navy outline-none focus:border-navy/40"
+              style={{ fontSize: 16 }}
               placeholder="At least 8 characters"
             />
           </label>
@@ -129,7 +131,9 @@ export function AuthScreen({ onAuthed }: AuthScreenProps) {
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 required
                 minLength={8}
+                autoComplete="new-password"
                 className="rounded-xl border border-navy/15 bg-white px-3 py-2 text-sm text-navy outline-none focus:border-navy/40"
+                style={{ fontSize: 16 }}
               />
             </label>
           )}
