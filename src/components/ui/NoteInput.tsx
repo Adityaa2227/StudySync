@@ -30,6 +30,10 @@ export function NoteInput({ value, disabled, clearSignal, onCommit }: NoteInputP
   // Tracks the signal's own value, not just "have I run once": see HourInput, which hit
   // the same bug with a boolean "skip the first run" flag under React StrictMode.
   const prevClearSignal = useRef(clearSignal);
+  // Bumped whenever a pending refine's result must be thrown away instead of applied: a
+  // Clear log or an unmount while the AI call is still in flight. The in-flight call
+  // checks this against the value it captured before awaiting, after the await resolves.
+  const epoch = useRef(0);
 
   useEffect(() => {
     if (!focused.current) setDraft(value ?? '');
@@ -38,39 +42,57 @@ export function NoteInput({ value, disabled, clearSignal, onCommit }: NoteInputP
   useEffect(() => {
     if (clearSignal === undefined || clearSignal === prevClearSignal.current) return;
     prevClearSignal.current = clearSignal;
+    epoch.current += 1;
     setDraft('');
     setOpen(false);
     setBeforeRefine(null);
     setRefineError(null);
   }, [clearSignal]);
 
-  function commit() {
-    const trimmed = draft.trim();
+  useEffect(() => () => {
+    epoch.current += 1;
+  }, []);
+
+  function commitValue(next: string) {
+    const trimmed = next.trim();
     const normalized = trimmed === '' ? null : trimmed;
     if (normalized !== value) onCommit(normalized);
+  }
+
+  function commit() {
+    commitValue(draft);
   }
 
   async function refine() {
     const text = draft.trim();
     if (!text || refining) return;
+    const atEpoch = epoch.current;
     setRefining(true);
     setRefineError(null);
     try {
       const refined = await refineNote(text);
+      if (epoch.current !== atEpoch) return; // cleared or unmounted while waiting
       setBeforeRefine(draft);
       setDraft(refined);
+      // No blur is coming to autosave this if the box isn't focused right now (e.g. the
+      // person already tapped away before Refine finished) - save it ourselves, and pass
+      // the text directly since commit() would otherwise read the stale pre-render draft.
+      if (!focused.current) commitValue(refined);
     } catch (err) {
+      if (epoch.current !== atEpoch) return;
       if (err instanceof ApiError && err.status === 404) setRefineHidden(true);
       else setRefineError(err instanceof ApiError ? err.message : "AI couldn't refine it. Try again.");
     } finally {
-      setRefining(false);
+      if (epoch.current === atEpoch) setRefining(false);
     }
   }
 
   function useOriginal() {
     if (beforeRefine === null) return;
-    setDraft(beforeRefine);
+    const original = beforeRefine;
+    setDraft(original);
     setBeforeRefine(null);
+    if (!focused.current) commitValue(original);
   }
 
   if (!open) {
