@@ -147,13 +147,7 @@ function App() {
 
         <main className="min-w-0 flex-1 px-4 py-5 pb-24 sm:px-6 sm:py-6 md:pb-6 lg:px-8">
           <div className="mx-auto flex max-w-[1400px] flex-col gap-5" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
-            <Header
-              monthLabel={monthLabel}
-              user={user}
-              onPrevMonth={goToPrevMonth}
-              onNextMonth={goToNextMonth}
-              onLogout={handleLogout}
-            />
+            <Header user={user} onLogout={handleLogout} />
 
             {loadError && !ready && (
               <div className="rounded-3xl border border-priyanka/30 bg-priyanka/10 p-6 text-center text-sm font-medium text-priyanka">

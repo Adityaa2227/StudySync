@@ -7,14 +7,11 @@ import { NotificationsPanel } from './NotificationsPanel';
 import { Avatar } from './ui/Avatar';
 
 interface HeaderProps {
-  monthLabel: string;
   user: AuthUser;
-  onPrevMonth: () => void;
-  onNextMonth: () => void;
   onLogout: () => void;
 }
 
-export function Header({ monthLabel, user, onPrevMonth, onNextMonth, onLogout }: HeaderProps) {
+export function Header({ user, onLogout }: HeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [bellAvailable, setBellAvailable] = useState(false);
@@ -32,31 +29,10 @@ export function Header({ monthLabel, user, onPrevMonth, onNextMonth, onLogout }:
   }, []);
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-4">
-      <div>
-        <h1 className="font-heading text-xl font-bold text-navy sm:text-2xl">Hey {user.name}! ✨</h1>
-        <p className="mt-0.5 text-sm font-medium text-navy/60">Small steps. Big results. 💪</p>
-      </div>
+    <div className="flex items-center justify-between gap-3">
+      <h1 className="truncate font-heading text-lg font-bold text-navy sm:text-2xl">Hey {user.name}! ✨</h1>
 
-      <div className="flex items-center gap-3 sm:gap-4">
-        <div className="flex items-center gap-1 rounded-full border border-white/60 bg-white/60 px-2 py-1.5 shadow-sm backdrop-blur">
-          <button
-            onClick={onPrevMonth}
-            aria-label="Previous month"
-            className="flex h-6 w-6 items-center justify-center rounded-full text-navy/60 hover:bg-navy/10"
-          >
-            ‹
-          </button>
-          <span className="min-w-[88px] text-center text-sm font-semibold text-navy">{monthLabel}</span>
-          <button
-            onClick={onNextMonth}
-            aria-label="Next month"
-            className="flex h-6 w-6 items-center justify-center rounded-full text-navy/60 hover:bg-navy/10"
-          >
-            ›
-          </button>
-        </div>
-
+      <div className="flex shrink-0 items-center gap-2 sm:gap-4">
         {bellAvailable && (
           <div className="relative">
             <button

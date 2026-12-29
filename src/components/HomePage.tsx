@@ -1,6 +1,5 @@
 import type { DayEntry, GroupMonthStats, PersonId } from '../data/types';
 import { DailyPlanner } from './DailyPlanner';
-import { StatsRow } from './StatsRow';
 import { TodayCard } from './TodayCard';
 
 interface HomePageProps {
@@ -41,7 +40,6 @@ export function HomePage({
         ownHours={mine.hours}
         onChange={onChange}
       />
-      <StatsRow stats={stats} />
       <DailyPlanner
         year={year}
         month={month}
