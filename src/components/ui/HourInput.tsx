@@ -15,6 +15,12 @@ export function HourInput({ value, onCommit, disabled, clearSignal }: HourInputP
   const [draft, setDraft] = useState(value === null ? '' : String(value));
   const focused = useRef(false);
   const suppressNextCommit = useRef(false);
+  // Tracks the signal's own value, not just "have I run once": a plain mount-skip flag
+  // gets consumed by React StrictMode's double-invoked mount effect (same mount, effect
+  // body runs twice), so the *second* invocation would still wipe a just-loaded value.
+  // Comparing against the last-seen value is immune to that, since it only reacts to an
+  // actual change.
+  const prevClearSignal = useRef(clearSignal);
 
   // Stay in step with the saved value while the box isn't being edited, so a change
   // made elsewhere (e.g. the day-edit modal) doesn't get overwritten by a stale blur later.
@@ -23,11 +29,10 @@ export function HourInput({ value, onCommit, disabled, clearSignal }: HourInputP
   }, [value]);
 
   useEffect(() => {
-    if (clearSignal === undefined) return;
+    if (clearSignal === undefined || clearSignal === prevClearSignal.current) return;
+    prevClearSignal.current = clearSignal;
     if (focused.current) suppressNextCommit.current = true;
     setDraft('');
-    // Only react to the signal changing, not to every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clearSignal]);
 
   function commit() {
