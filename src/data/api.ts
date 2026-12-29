@@ -394,3 +394,14 @@ export async function deleteTask(id: string): Promise<void> {
 export async function remindTask(id: string): Promise<{ sent: boolean }> {
   return api.post<{ sent: boolean }>(`/tasks/${id}/remind`);
 }
+
+// --- Send notification (aditya only) --------------------------------------------
+
+export type NotifyResult = Partial<Record<PersonId, { sent: boolean; title: string; body: string }>>;
+
+/** Only the aditya account may call this; others get a 403. Throws ApiError — 404 if the
+ * route isn't live yet, 400 for a double-tap or an empty recipient list, 503 if the AI
+ * couldn't write a usable text for a context-driven send. */
+export async function sendNotify(to: PersonId[], context: string | null): Promise<NotifyResult> {
+  return api.post<NotifyResult>('/notify', { to, ...(context ? { context } : {}) });
+}
