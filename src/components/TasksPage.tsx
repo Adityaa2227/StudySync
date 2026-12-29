@@ -6,6 +6,7 @@ import { PEOPLE, PEOPLE_BY_ID } from '../data/people';
 import type { PersonId, Task } from '../data/types';
 import { Avatar } from './ui/Avatar';
 import { Card } from './ui/Card';
+import { DeadlineInput } from './ui/DeadlineInput';
 
 interface TasksPageProps {
   tasks: Task[];
@@ -180,21 +181,23 @@ function AddTaskForm({ onAdded }: { onAdded: () => void }) {
         </button>
       ) : (
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <input
+          <DeadlineInput
             type="date"
             value={dueDate}
-            onChange={(e) => setDueDate(e.target.value)}
+            onChange={setDueDate}
             disabled={saving}
-            style={{ fontSize: 16 }}
-            className="rounded-xl border border-navy/15 bg-white px-3 py-2 text-sm text-navy outline-none focus:border-navy/40 disabled:opacity-50"
+            placeholder="Pick date"
+            icon="📅"
+            width={150}
           />
-          <input
+          <DeadlineInput
             type="time"
             value={dueTime}
-            onChange={(e) => setDueTime(e.target.value)}
+            onChange={setDueTime}
             disabled={saving}
-            style={{ fontSize: 16 }}
-            className="rounded-xl border border-navy/15 bg-white px-3 py-2 text-sm text-navy outline-none focus:border-navy/40 disabled:opacity-50"
+            placeholder="Time (optional)"
+            icon="⏰"
+            width={150}
           />
           <button
             onClick={() => {
@@ -291,21 +294,15 @@ function OwnTaskRow({
           className="w-full rounded-xl border border-navy/15 bg-white px-3 py-2 text-sm text-navy outline-none focus:border-navy/40 disabled:opacity-50"
         />
         <div className="mt-2 flex flex-wrap items-center gap-2">
-          <input
-            type="date"
-            value={dueDate}
-            onChange={(e) => setDueDate(e.target.value)}
-            disabled={busy}
-            style={{ fontSize: 16 }}
-            className="rounded-xl border border-navy/15 bg-white px-3 py-2 text-sm text-navy outline-none focus:border-navy/40 disabled:opacity-50"
-          />
-          <input
+          <DeadlineInput type="date" value={dueDate} onChange={setDueDate} disabled={busy} placeholder="Pick date" icon="📅" width={150} />
+          <DeadlineInput
             type="time"
             value={dueTime}
-            onChange={(e) => setDueTime(e.target.value)}
+            onChange={setDueTime}
             disabled={busy}
-            style={{ fontSize: 16 }}
-            className="rounded-xl border border-navy/15 bg-white px-3 py-2 text-sm text-navy outline-none focus:border-navy/40 disabled:opacity-50"
+            placeholder="Time (optional)"
+            icon="⏰"
+            width={150}
           />
         </div>
         {dueDate && dueTime && earlyMorningHint(dueDate, dueTime) && (

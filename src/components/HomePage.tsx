@@ -1,6 +1,7 @@
 import { getEffectiveISODate, parseISODate, resolveTaskDeadline } from '../data/dateUtils';
 import type { DayEntry, GroupMonthStats, PersonId, Task } from '../data/types';
 import { DailyPlanner } from './DailyPlanner';
+import { SendNotifyCard } from './SendNotifyCard';
 import { TodayCard } from './TodayCard';
 
 interface HomePageProps {
@@ -58,6 +59,8 @@ export function HomePage({
         ownLeave={mine.leave}
         onChange={onChange}
       />
+
+      {currentUsername === 'aditya' && <SendNotifyCard />}
 
       {ownPending.length > 0 && (
         <button
