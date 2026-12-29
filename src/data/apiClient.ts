@@ -14,9 +14,11 @@ interface StoredAuth extends AuthUser {
 
 export class ApiError extends Error {
   code: string;
-  constructor(code: string, message: string) {
+  status: number;
+  constructor(code: string, message: string, status = 0) {
     super(message);
     this.code = code;
+    this.status = status;
   }
 }
 
@@ -86,7 +88,7 @@ function endRequest() {
 }
 
 interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PATCH';
+  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   body?: unknown;
   auth?: boolean;
 }
@@ -111,6 +113,8 @@ async function request<T>(path: string, { method = 'GET', body, auth = true }: R
       throw new ApiError('NETWORK_ERROR', 'Could not reach the server. Check your connection and try again.');
     }
 
+    if (res.status === 204) return undefined as T;
+
     const json = await res.json().catch(() => null);
 
     if (res.status === 401) {
@@ -120,7 +124,7 @@ async function request<T>(path: string, { method = 'GET', body, auth = true }: R
 
     if (!json || json.success === false) {
       const message = json?.error?.message || `Request failed (${res.status})`;
-      throw new ApiError(json?.error?.code || 'UNKNOWN', message);
+      throw new ApiError(json?.error?.code || 'UNKNOWN', message, res.status);
     }
 
     return json.data as T;
@@ -135,4 +139,6 @@ export const api = {
     request<T>(path, { ...opts, method: 'POST', body }),
   patch: <T>(path: string, body?: unknown, opts?: Omit<RequestOptions, 'method' | 'body'>) =>
     request<T>(path, { ...opts, method: 'PATCH', body }),
+  delete: <T>(path: string, body?: unknown, opts?: Omit<RequestOptions, 'method' | 'body'>) =>
+    request<T>(path, { ...opts, method: 'DELETE', body }),
 };

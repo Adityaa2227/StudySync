@@ -39,7 +39,6 @@ export interface GroupMonthStats {
   groupProgress: number;
   squadStreak: number;
   totalHours: number;
-  dailyGoalCount: number;
   perPerson: Record<PersonId, PersonMonthStats>;
 }
 
@@ -68,4 +67,18 @@ export interface SubjectSlice {
 export interface AuthUser {
   username: PersonId;
   name: string;
+}
+
+export interface PenaltyMemberRow {
+  person: Person;
+  clowns: number;
+  missed: number;
+  amount: number;
+}
+
+export interface PenaltyInfo {
+  perClown: number;
+  perMissed: number;
+  members: PenaltyMemberRow[];
+  owesMost: PersonId[];
 }

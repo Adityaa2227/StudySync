@@ -20,3 +20,45 @@ export function startOfDay(date: Date): Date {
 export function monthParam(year: number, month: number): string {
   return `${year}-${String(month + 1).padStart(2, '0')}`;
 }
+
+const STUDY_DAY_TZ = 'Asia/Kolkata';
+const STUDY_DAY_BOUNDARY_HOUR = 5;
+
+function getKolkataParts(instant: Date) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: STUDY_DAY_TZ,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(instant);
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+  return { year: get('year'), month: get('month'), day: get('day'), hour: get('hour') };
+}
+
+/**
+ * The study day's calendar date, always in Asia/Kolkata regardless of the
+ * device's own time zone. 12:00am-4:59am Kolkata time still counts as the
+ * previous date, since the squad studies past midnight.
+ */
+export function getEffectiveDate(instant: Date = new Date()): Date {
+  const { year, month, day, hour } = getKolkataParts(instant);
+  const d = new Date(year, month - 1, day);
+  if (hour < STUDY_DAY_BOUNDARY_HOUR) d.setDate(d.getDate() - 1);
+  return d;
+}
+
+export function getEffectiveISODate(instant: Date = new Date()): string {
+  return toISODate(getEffectiveDate(instant));
+}
+
+export function getEffectiveYearMonth(instant: Date = new Date()): { year: number; month: number } {
+  const d = getEffectiveDate(instant);
+  return { year: d.getFullYear(), month: d.getMonth() };
+}
+
+/** True during the 12:00am-4:59am Kolkata window, when "today" still means yesterday's date. */
+export function isInLateNightWindow(instant: Date = new Date()): boolean {
+  return getKolkataParts(instant).hour < STUDY_DAY_BOUNDARY_HOUR;
+}

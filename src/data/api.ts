@@ -5,13 +5,14 @@
  */
 import { api } from './apiClient';
 import { PEOPLE } from './people';
-import { monthParam, parseISODate, startOfDay, toISODate } from './dateUtils';
+import { getEffectiveDate, getEffectiveISODate, getEffectiveYearMonth, monthParam, parseISODate, toISODate } from './dateUtils';
 import type {
   DayEntry,
   DayPersonEntry,
   DsaMark,
   GroupMonthStats,
   LeaderboardRow,
+  PenaltyInfo,
   PersonId,
   PersonMonthStats,
   SubjectSlice,
@@ -70,6 +71,12 @@ interface SummaryResponse {
   leaderboard: { rank: number; username: PersonId; name: string; fireDays: number; consistency: number; totalHours: number }[];
   hoursTrend: { date: string; aditya: number | null; priyanka: number | null; anushka: number | null }[];
   topics: { topic: string; total: number; byMember: Record<PersonId, number> }[];
+  penalty?: {
+    perClown: number;
+    perMissed: number;
+    members: { username: PersonId; clowns: number; missed: number; amount: number }[];
+    owesMost: PersonId[];
+  };
 }
 
 interface EntriesResponse {
@@ -129,7 +136,7 @@ function toPersonEntry(entry: BackendEntry | null): DayPersonEntry {
 
 export async function getMonthCalendar(year: number, month: number): Promise<DayEntry[]> {
   const resp = await fetchMonth(year, month);
-  const today = resp.today;
+  const effectiveToday = getEffectiveISODate();
 
   return resp.days.map((day) => {
     const people = {} as DayEntry['people'];
@@ -139,11 +146,25 @@ export async function getMonthCalendar(year: number, month: number): Promise<Day
     return {
       date: day.date,
       weekday: parseISODate(day.date).getDay(),
-      isToday: day.date === today,
-      isFuture: day.date > today,
+      isToday: day.date === effectiveToday,
+      isFuture: day.date > effectiveToday,
       people,
     };
   });
+}
+
+/** The effective "today" day entry, fetching whichever API month it falls in (it can be the
+ * previous calendar month in the small hours just after midnight, before the 5am boundary). */
+export async function getEffectiveDayEntry(): Promise<DayEntry> {
+  const { year, month } = getEffectiveYearMonth();
+  const days = await getMonthCalendar(year, month);
+  const todayIso = getEffectiveISODate();
+  const found = days.find((d) => d.date === todayIso);
+  if (found) return found;
+  // Extremely defensive fallback: build an empty entry if the API ever omits today's date.
+  const people = {} as DayEntry['people'];
+  for (const p of PEOPLE) people[p.id] = { dsa: null, topics: [], hours: null };
+  return { date: todayIso, weekday: parseISODate(todayIso).getDay(), isToday: true, isFuture: false, people };
 }
 
 export async function getMonthStats(year: number, month: number): Promise<GroupMonthStats> {
@@ -174,15 +195,15 @@ export async function getMonthStats(year: number, month: number): Promise<GroupM
     groupProgress,
     squadStreak,
     totalHours,
-    dailyGoalCount: summary.today.done,
     perPerson,
   };
 }
 
-/** Walks back day by day from today through raw entries to find the squad's shared fire streak (all 3 members). */
+/** Walks back day by day from the effective "today" through raw entries to find the squad's shared fire streak (all 3 members). */
 async function getSquadStreak(): Promise<number> {
-  const to = toISODate(new Date());
-  const fromDate = new Date();
+  const cursor = getEffectiveDate();
+  const to = toISODate(cursor);
+  const fromDate = new Date(cursor);
   fromDate.setDate(fromDate.getDate() - 120);
   const from = toISODate(fromDate);
 
@@ -195,7 +216,6 @@ async function getSquadStreak(): Promise<number> {
   }
 
   let streak = 0;
-  const cursor = startOfDay(new Date());
   while (true) {
     const iso = toISODate(cursor);
     const set = fireByDate.get(iso);
@@ -221,21 +241,26 @@ export async function getLeaderboard(year: number, month: number): Promise<Leade
   }));
 }
 
-export async function getTodayGoalStatus(
-  year: number,
-  month: number,
-): Promise<{ count: number; total: number; perPerson: Record<PersonId, boolean> }> {
-  const summary = await fetchSummary(year, month);
+/** Who has marked DSA fire for the effective "today" — computed from the day's own entries,
+ * not the backend's `today` field, since the backend doesn't yet know about the 5am day boundary. */
+export async function getTodayGoalStatus(): Promise<{
+  count: number;
+  total: number;
+  perPerson: Record<PersonId, boolean>;
+}> {
+  const today = await getEffectiveDayEntry();
   const perPerson = {} as Record<PersonId, boolean>;
+  let count = 0;
   for (const p of PEOPLE) {
-    const m = summary.today.members.find((x) => x.username === p.id);
-    perPerson[p.id] = m?.dsa === 'fire';
+    const done = today.people[p.id].dsa === 'fire';
+    perPerson[p.id] = done;
+    if (done) count++;
   }
-  return { count: summary.today.done, total: summary.today.total, perPerson };
+  return { count, total: PEOPLE.length, perPerson };
 }
 
 export async function getStudyHoursTrend(range: 'week' | 'month' | 'all'): Promise<TrendPoint[]> {
-  const today = new Date();
+  const today = getEffectiveDate();
 
   if (range === 'all') {
     const months: TrendPoint[] = [];
@@ -310,6 +335,21 @@ export async function getSubjectProgress(year: number, month: number): Promise<S
   return [...top, { name: 'Other', value: rest }];
 }
 
+export async function getPenalty(year: number, month: number): Promise<PenaltyInfo | null> {
+  const summary = await fetchSummary(year, month);
+  if (!summary.penalty) return null;
+  const p = summary.penalty;
+  return {
+    perClown: p.perClown,
+    perMissed: p.perMissed,
+    owesMost: p.owesMost,
+    members: PEOPLE.map((person) => {
+      const m = p.members.find((x) => x.username === person.id);
+      return { person, clowns: m?.clowns ?? 0, missed: m?.missed ?? 0, amount: m?.amount ?? 0 };
+    }),
+  };
+}
+
 // --- Write API -----------------------------------------------------------------
 
 export async function setMyDayEntry(
@@ -319,4 +359,10 @@ export async function setMyDayEntry(
   await api.patch(`/entries/${date}`, patch);
   invalidateCaches();
   notify();
+}
+
+/** Nudges a squad-mate to log today. Resolves to {sent:false} if they haven't enabled
+ * notifications; throws ApiError (status 404 if the route isn't live yet, 429 if rate-limited). */
+export async function nudge(username: PersonId): Promise<{ sent: boolean }> {
+  return api.post<{ sent: boolean }>(`/nudge/${username}`);
 }
