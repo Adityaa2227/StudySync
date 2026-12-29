@@ -10,6 +10,7 @@ import { Card } from './ui/Card';
 import { ChuttiButton } from './ui/ChuttiButton';
 import { ClearLogButton } from './ui/ClearLogButton';
 import { HourInput } from './ui/HourInput';
+import { NoteInput } from './ui/NoteInput';
 
 interface TodayCardProps {
   day: DayEntry;
@@ -20,8 +21,8 @@ interface TodayCardProps {
   onChange: () => void;
 }
 
-type Patch = { dsa?: DsaMark; topics?: string[]; hours?: number | null; leave?: boolean };
-type Kind = 'mark' | 'hours' | 'topics' | 'leave' | 'clear';
+type Patch = { dsa?: DsaMark; topics?: string[]; hours?: number | null; note?: string | null; leave?: boolean };
+type Kind = 'mark' | 'hours' | 'topics' | 'note' | 'leave' | 'clear';
 
 /** Which field a patch touches, so an in-flight save only disables the control for that
  * field — e.g. an hours autosave on blur must never disable the 🔥/🤡 buttons, or a tap
@@ -31,6 +32,7 @@ type Kind = 'mark' | 'hours' | 'topics' | 'leave' | 'clear';
 function patchKind(patch: Patch): Exclude<Kind, 'clear'> {
   if (patch.dsa !== undefined) return 'mark';
   if (patch.hours !== undefined) return 'hours';
+  if (patch.note !== undefined) return 'note';
   if (patch.leave !== undefined) return 'leave';
   return 'topics';
 }
@@ -44,7 +46,7 @@ export function TodayCard({ day, currentUsername, ownStreak, ownHours, ownLeave,
   const [pendingPatch, setPendingPatch] = useState<{ patch: Patch; kind: Kind } | null>(null);
   const [clearSignal, setClearSignal] = useState(0);
   const saving = busyKinds.size > 0;
-  const hasLogToday = me.dsa !== null || me.topics.length > 0 || me.hours !== null;
+  const hasLogToday = me.dsa !== null || me.topics.length > 0 || me.hours !== null || me.note !== null;
 
   const dateLabel = new Date(`${day.date}T00:00:00`).toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
   const lateNight = isInLateNightWindow();
@@ -86,8 +88,12 @@ export function TodayCard({ day, currentUsername, ownStreak, ownHours, ownLeave,
   }
 
   async function clearLog() {
-    // Never send `leave` here — the backend rejects it once the day has ended.
-    const ok = await save({ dsa: null, topics: [], hours: null }, 'clear');
+    // Never send `leave` here — the backend rejects it once the day has ended. `note` is
+    // only sent when there's one to clear, so Clear log still works against a backend that
+    // doesn't know the note field yet (one can only exist there once that backend does).
+    const patch: Patch = { dsa: null, topics: [], hours: null };
+    if (me.note !== null) patch.note = null;
+    const ok = await save(patch, 'clear');
     if (ok) setClearSignal((n) => n + 1);
   }
 
@@ -213,6 +219,13 @@ export function TodayCard({ day, currentUsername, ownStreak, ownHours, ownLeave,
           </button>
           <HourInput value={me.hours} disabled={busyKinds.has('hours') || busyKinds.has('clear')} clearSignal={clearSignal} onCommit={(hours) => save({ hours })} />
         </div>
+
+        <NoteInput
+          value={me.note}
+          disabled={busyKinds.has('note') || busyKinds.has('clear')}
+          clearSignal={clearSignal}
+          onCommit={(note) => save({ note })}
+        />
       </div>
 
       <div className="mt-3 flex flex-col gap-2">

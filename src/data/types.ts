@@ -14,6 +14,7 @@ export interface DayPersonEntry {
   dsa: DsaMark;
   topics: string[];
   hours: number | null;
+  note: string | null;
   leave: boolean;
 }
 
